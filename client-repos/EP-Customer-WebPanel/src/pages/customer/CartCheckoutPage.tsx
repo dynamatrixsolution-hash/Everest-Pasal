@@ -155,9 +155,14 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
 
   const handleAddRecToCart = async (rec: typeof recommendations[0]) => {
     try {
-      await addToCart(rec.id, 1);
+      await addToCart(rec.id, 1, {
+        title: rec.name,
+        price: rec.price,
+        imageUrl: rec.imageUrl,
+        seller: rec.seller,
+      });
     } catch {
-      // simulated
+      // handled cleanly
     }
   };
 

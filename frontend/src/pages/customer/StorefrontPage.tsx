@@ -247,12 +247,16 @@ export const StorefrontPage: React.FC<{ onNavigateToCheckout?: () => void }> = (
     if (e) e.stopPropagation();
     try {
       setAddingId(item.id);
-      try {
-        await addToCart(item.id, 1);
-      } catch {
-        // Handled seamlessly in context
-      }
+      await addToCart(item.primaryOfferId || item.id, 1, {
+        title: item.name,
+        price: item.price,
+        imageUrl: item.imageUrl,
+        seller: item.brand,
+      });
       setAddedToast(`Added "${item.name}" to cart!`);
+      setTimeout(() => setAddedToast(null), 3000);
+    } catch (err: any) {
+      setAddedToast(err?.message || `Could not add "${item.name}" to cart`);
       setTimeout(() => setAddedToast(null), 3000);
     } finally {
       setAddingId(null);

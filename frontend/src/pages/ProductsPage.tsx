@@ -183,12 +183,16 @@ export const ProductsPage: React.FC = () => {
     e.stopPropagation();
     try {
       setAddingId(prod.id);
-      try {
-        await addToCart(prod.id, 1);
-      } catch {
-        // Handled in CartContext
-      }
+      await addToCart(prod.id, 1, {
+        title: prod.name,
+        price: prod.price,
+        imageUrl: prod.imageUrl,
+        seller: prod.seller,
+      });
       setToastMessage(`Added "${prod.name}" to cart!`);
+      setTimeout(() => setToastMessage(null), 3000);
+    } catch (err: any) {
+      setToastMessage(err?.message || `Could not add "${prod.name}" to cart`);
       setTimeout(() => setToastMessage(null), 3000);
     } finally {
       setAddingId(null);

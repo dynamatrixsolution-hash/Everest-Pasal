@@ -188,14 +188,21 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
   const handleAddToCart = async (goToCart: boolean = false) => {
     try {
       setIsAdding(true);
-      await addToCart(currentOffer.id, quantity);
+      await addToCart(currentOffer.id, quantity, {
+        title: product.name,
+        price: currentPrice,
+        imageUrl: activeMainImage,
+        seller: product.brand,
+        sku: currentOffer.sku,
+      });
       setFeedbackMsg(`Added ${quantity} item(s) to your cart!`);
       setTimeout(() => setFeedbackMsg(null), 3000);
       if (goToCart) {
         navigate('/cart');
       }
-    } catch {
-      // Handled in CartContext
+    } catch (err: any) {
+      setFeedbackMsg(err?.message || 'Could not add item to cart');
+      setTimeout(() => setFeedbackMsg(null), 3000);
     } finally {
       setIsAdding(false);
     }

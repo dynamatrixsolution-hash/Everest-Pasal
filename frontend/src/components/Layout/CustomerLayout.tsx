@@ -248,22 +248,24 @@ export const CustomerLayout: React.FC<CustomerLayoutProps> = ({ children }) => {
                 <span
                   style={{
                     position: 'absolute',
-                    top: '0px',
-                    right: '0px',
-                    backgroundColor: '#DC2626',
+                    top: '-2px',
+                    right: '-2px',
+                    backgroundColor: '#E63946',
                     color: '#ffffff',
                     fontSize: '10px',
                     fontWeight: 800,
-                    width: '18px',
+                    minWidth: '18px',
                     height: '18px',
-                    borderRadius: '50%',
+                    padding: '0 4px',
+                    borderRadius: '999px',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    border: '2px solid #ffffff',
+                    border: '2px solid #FAF3E9',
+                    lineHeight: 1,
                   }}
                 >
-                  {cart?.totalItems}
+                  {(cart?.totalItems || 0) > 99 ? '99+' : cart?.totalItems}
                 </span>
               )}
             </Link>
