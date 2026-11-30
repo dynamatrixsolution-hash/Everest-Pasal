@@ -11,35 +11,47 @@ export class CustomerRepository {
     this.companyCode = companyCode;
   }
 
-  async getProfileByUserId(userId: string): Promise<any | null> {
-    const rows = await query(
+  async ensureProfileByUserId(userId: string): Promise<any | null> {
+    const existing = await query<any>(
       `SELECT c.*, u.email, u.mobile_no, u.display_name
        FROM ep_customer.tb_ep_customer_profile_customer_master c
        JOIN ep_identity.tb_ep_identity_user_user_master u ON u.id = c.user_id
-       WHERE c.company_code = $1 AND c.user_id = $2::uuid AND c.active = true 
+       WHERE c.company_code = $1 AND c.user_id = $2::uuid AND c.active = true
        LIMIT 1;`,
       [this.companyCode, userId]
     );
-    let profile = rows[0];
-    if (!profile) {
-      const userRows = await query<any>(
-        `SELECT id, email, mobile_no, display_name, created_at
-         FROM ep_identity.tb_ep_identity_user_user_master
-         WHERE company_code = $1 AND id = $2::uuid AND active = true LIMIT 1;`,
-        [this.companyCode, userId]
-      );
-      if (!userRows[0]) return null;
-      const u = userRows[0];
-      profile = {
-        user_id: u.id,
-        first_name: (u.display_name || 'Everest User').split(/\s+/)[0],
-        last_name: (u.display_name || '').split(/\s+/).slice(1).join(' ') || null,
-        email: u.email,
-        mobile_no: u.mobile_no,
-        display_name: u.display_name,
-        created_at: u.created_at,
-      };
-    }
+    if (existing[0]) return existing[0];
+
+    const userRows = await query<any>(
+      `SELECT id, email, mobile_no, display_name
+       FROM ep_identity.tb_ep_identity_user_user_master
+       WHERE company_code = $1 AND id = $2::uuid AND active = true
+       LIMIT 1;`,
+      [this.companyCode, userId]
+    );
+    if (!userRows[0]) return null;
+    const u = userRows[0];
+    const parts = String(u.display_name || 'Customer').trim().split(/\s+/);
+    const firstName = parts[0] || 'Customer';
+    const lastName = parts.slice(1).join(' ') || null;
+    const customerCode = `CUST_${Date.now().toString().slice(-8)}`;
+
+    const inserted = await query<any>(
+      `INSERT INTO ep_customer.tb_ep_customer_profile_customer_master (
+        id, company_code, customer_code, user_id, first_name, last_name, active, publish
+      ) VALUES (
+        gen_random_uuid(), $1, $2, $3::uuid, $4, $5, true, false
+      ) RETURNING *;`,
+      [this.companyCode, customerCode, userId, firstName, lastName]
+    );
+    return inserted[0]
+      ? { ...inserted[0], email: u.email, mobile_no: u.mobile_no, display_name: u.display_name }
+      : null;
+  }
+
+  async getProfileByUserId(userId: string): Promise<any | null> {
+    const profile = await this.ensureProfileByUserId(userId);
+    if (!profile) return null;
 
     const prefs = await this.getPreferences(userId);
     const dobRaw = prefs.dateOfBirth || (profile.date_of_birth ? new Date(profile.date_of_birth).toISOString().slice(0, 10) : '');
@@ -153,7 +165,25 @@ export class CustomerRepository {
       await this.updatePreferences(userId, prefPatch);
     }
 
-    return (await this.getProfileByUserId(userId)) || rows[0] || null;
+    const updatedProfile = (await this.getProfileByUserId(userId)) || rows[0] || null;
+
+    // If the user saved a delivery address inside Edit Profile, ensure they have a real saved address record
+    if (data.address && String(data.address).trim() && updatedProfile?.id) {
+      const existingAddrs = await this.getAddresses(updatedProfile.id);
+      const cleanAddr = String(data.address).trim();
+      if (existingAddrs.length === 0) {
+        await this.createAddress(updatedProfile.id, {
+          addressType: 'HOME',
+          recipientName: updatedProfile.fullName || 'Customer',
+          phoneNo: updatedProfile.phone || '9800000000',
+          addressLine1: cleanAddr,
+          city: 'Kathmandu',
+          isDefault: true,
+        }).catch(() => {});
+      }
+    }
+
+    return updatedProfile;
   }
 
   async getPreferences(userId: string): Promise<any> {
@@ -257,6 +287,60 @@ export class CustomerRepository {
       ]
     );
     return rows[0];
+  }
+
+  async updateAddress(
+    customerId: string,
+    addressId: string,
+    address: {
+      addressType?: string;
+      recipientName?: string;
+      recipientPhone?: string;
+      phoneNo?: string;
+      addressLine1?: string;
+      addressLine2?: string;
+      cityCode?: string;
+      city?: string;
+      stateProvince?: string;
+      postalCode?: string;
+      isDefault?: boolean;
+    }
+  ): Promise<any | null> {
+    if (address.isDefault) {
+      await execute(
+        `UPDATE ep_customer.tb_ep_customer_address_address_detail
+         SET is_default = false
+         WHERE company_code = $1 AND customer_id = $2::uuid;`,
+        [this.companyCode, customerId]
+      );
+    }
+
+    const rows = await query(
+      `UPDATE ep_customer.tb_ep_customer_address_address_detail
+       SET recipient_name = COALESCE($4, recipient_name),
+           recipient_phone = COALESCE($5, recipient_phone),
+           address_line1 = COALESCE($6, address_line1),
+           address_line2 = COALESCE($7, address_line2),
+           city_code = COALESCE($8, city_code),
+           postal_code = COALESCE($9, postal_code),
+           is_default = COALESCE($10, is_default),
+           updated_at = clock_timestamp()
+       WHERE company_code = $1 AND customer_id = $2::uuid AND id = $3::uuid AND active = true
+       RETURNING *;`,
+      [
+        this.companyCode,
+        customerId,
+        addressId,
+        address.recipientName || null,
+        address.recipientPhone || address.phoneNo || null,
+        address.addressLine1 || null,
+        address.addressLine2 || address.stateProvince || null,
+        address.cityCode || address.city || null,
+        address.postalCode || null,
+        address.isDefault ?? null,
+      ]
+    );
+    return rows[0] || null;
   }
 
   async deleteAddress(customerId: string, addressId: string): Promise<void> {

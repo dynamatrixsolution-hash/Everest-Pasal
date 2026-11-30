@@ -1550,7 +1550,73 @@ export class VendorRepository {
       created_at: new Date().toISOString(),
     };
     allPromotions.unshift(newPromo);
+    VendorRepository.promotionsStore.set(merchantId, allPromotions);
     return newPromo;
+  }
+
+  public static async findActiveCouponByCode(code: string, companyCode: string = 'EP_NEPAL'): Promise<any | null> {
+    const target = String(code || '').trim().toUpperCase();
+    if (!target) return null;
+
+    const parseAmount = (raw: unknown): number => {
+      const m = String(raw || '').replace(/,/g, '').match(/(\d+(?:\.\d+)?)/);
+      return m ? Number(m[1]) : 0;
+    };
+
+    const normalizeVendorCoupon = (c: any) => {
+      const discText = String(c.discount || c.discountLabel || '');
+      const isPct = discText.includes('%') || String(c.discountType || '').toLowerCase().includes('percent');
+      const isFreeShip = /free\s*delivery|shipping/i.test(discText);
+      const rawVal = typeof c.discountValue === 'number' && c.discountValue > 0 ? c.discountValue : parseAmount(discText);
+      const minOrder = parseAmount(c.minOrder ?? c.min_order ?? c.minSpendSub);
+      const maxCap = parseAmount(c.discountCap ?? c.maxDiscountAmount ?? c.discountSub);
+
+      return {
+        couponCode: String(c.code || '').toUpperCase(),
+        description: c.description || c.headline || 'Store Coupon',
+        discountType: isFreeShip ? 'FREE_SHIPPING' : isPct ? 'PERCENTAGE' : 'FIXED',
+        discountValue: isFreeShip ? 100 : rawVal,
+        minOrderAmount: minOrder,
+        maxDiscountAmount: maxCap > 0 ? maxCap : null,
+        status: c.status || 'Active',
+        expiry: c.expiry || c.validity || null,
+      };
+    };
+
+    // 1. Check hydrated in-memory vendor coupons store across all merchants
+    for (const couponList of VendorRepository.couponsStore.values()) {
+      const found = (couponList || []).find((c: any) => String(c.code || '').trim().toUpperCase() === target);
+      if (found) {
+        return normalizeVendorCoupon(found);
+      }
+    }
+
+    // 2. Fallback: query PostgreSQL persisted vendor & admin coupons directly
+    try {
+      const rows = await query<{ setting_group: string; setting_value: string }>(
+        `SELECT setting_group, setting_value
+         FROM ep_system.tb_ep_system_company_setting_master
+         WHERE company_code = $1 AND setting_group IN ('VN_COUPONS', 'ADMIN_PROMOTIONS') AND active = true;`,
+        [companyCode]
+      );
+      for (const row of rows) {
+        try {
+          const list = JSON.parse(row.setting_value);
+          if (Array.isArray(list)) {
+            const found = list.find((c: any) => String(c.code || '').trim().toUpperCase() === target);
+            if (found) {
+              return normalizeVendorCoupon(found);
+            }
+          }
+        } catch {
+          // skip malformed row
+        }
+      }
+    } catch {
+      // ignore query errors
+    }
+
+    return null;
   }
 
   async getVendorCoupons(merchantId: string, options: any = {}): Promise<any> {
@@ -1577,19 +1643,28 @@ export class VendorRepository {
 
   async createVendorCoupon(merchantId: string, data: any): Promise<any> {
     const allCoupons = this.getOrInitCoupons(merchantId);
+    const minOrderRaw = data.minOrder ?? data.min_order;
+    const minOrderNum = Number(String(minOrderRaw || '').replace(/[^\d.]/g, '')) || 0;
+    const discVal =
+      typeof data.discountValue === 'number'
+        ? data.discountValue
+        : Number(String(data.discount || '').replace(/[^\d.]/g, '')) || 0;
+
     const created = {
       id: `cpn-${Date.now().toString().slice(-4)}`,
       code: (data.code || `SAVE${Date.now().toString().slice(-3)}`).toUpperCase(),
       description: data.description || 'Promotional discount code',
-      discount: data.discount || '15% OFF',
+      discount: data.discount || (discVal > 0 ? `NPR ${discVal} OFF` : '15% OFF'),
+      discountValue: discVal,
       discountStyle: data.discountStyle || 'orange',
       used: 0,
       limit: Number(data.limit || 100),
-      min_order: data.minOrder ? `NPR ${Number(data.minOrder).toLocaleString()}` : 'NPR 1,000',
+      min_order: minOrderNum > 0 ? `NPR ${minOrderNum.toLocaleString()}` : (typeof minOrderRaw === 'string' && minOrderRaw.trim() ? minOrderRaw : 'NPR 0'),
       expiry: data.expiry || 'Dec 31, 2026',
       status: 'Active',
     };
     allCoupons.unshift(created);
+    VendorRepository.couponsStore.set(merchantId, allCoupons);
     return created;
   }
 

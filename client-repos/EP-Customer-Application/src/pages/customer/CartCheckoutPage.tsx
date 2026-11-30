@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useCart } from '../../context/CartContext.js';
+import { useAuth } from '../../context/AuthContext.js';
 import { ApiClient } from '../../api/client.js';
 import { useRouter, Link } from '../../router/index.js';
 
@@ -17,6 +18,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   onOrderPlaced,
 }) => {
   const { cart, updateQuantity, removeItem, clearCart, addToCart } = useCart();
+  const { isAuthenticated } = useAuth();
   const { navigate } = useRouter();
 
   // Current Step: 'cart' (Image 2) | 'checkout' (Image 1) | 'confirmation' (Image 3)
@@ -24,22 +26,87 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   // Track unchecked items (all real cart items selected by default)
   const [selectedItemIds, setSelectedItemIds] = useState<Record<string, boolean>>({});
 
-  // Promo Code State
+  // Promo Code State (Validated live against Backend Vendor/Admin/Platform Coupons)
   const [promoCode, setPromoCode] = useState<string>('');
+  const [appliedPromoCode, setAppliedPromoCode] = useState<string>('');
   const [discountAmount, setDiscountAmount] = useState<number>(0);
   const [promoMessage, setPromoMessage] = useState<string>('');
+  const [promoError, setPromoError] = useState<string>('');
+  const [isApplyingPromo, setIsApplyingPromo] = useState<boolean>(false);
 
-  // Checkout Details State (Image 1)
-  const [deliveryAddress, setDeliveryAddress] = useState<string>('Kathmandu, Nepal');
+  // Saved Customer Addresses & Checkout Details State
+  const [savedAddresses, setSavedAddresses] = useState<any[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string>('');
+  const [deliveryAddress, setDeliveryAddress] = useState<string>('');
+  const [addressLoaded, setAddressLoaded] = useState<boolean>(false);
   const [deliveryMethod, setDeliveryMethod] = useState<string>('Standard delivery · 3-5 business days');
   const [paymentMethod, setPaymentMethod] = useState<string>('eSewa / Khalti / Cash on Delivery');
   const [selectedPaymentGateway, setSelectedPaymentGateway] = useState<'COD' | 'ESEWA' | 'KHALTI'>('COD');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [checkoutError, setCheckoutError] = useState<string>('');
   const [placedOrderId, setPlacedOrderId] = useState<string>('EP-ORD-8821');
 
   // Interactive In-Page Edit Modals for Image 1 Change Buttons
   const [editingModal, setEditingModal] = useState<'address' | 'delivery' | 'payment' | null>(null);
-  const [tempAddress, setTempAddress] = useState<string>('Kathmandu, Nepal');
+  const [tempAddress, setTempAddress] = useState<string>('');
+
+  const formatCustomerAddress = (a: any): string => {
+    const parts = [
+      a.recipient_name,
+      a.address_line1,
+      a.city_code,
+      a.address_line2,
+      a.postal_code,
+    ].filter((v) => v && String(v).trim());
+    const base = parts.join(', ');
+    return a.recipient_phone ? `${base} (${a.recipient_phone})` : base;
+  };
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setSavedAddresses([]);
+      setSelectedAddressId('');
+      setDeliveryAddress('');
+      setAddressLoaded(true);
+      return;
+    }
+
+    let mounted = true;
+    const loadAddressesAndProfile = async () => {
+      try {
+        const [addrRes, profRes] = await Promise.all([
+          ApiClient.get<any>('/api/v1/customer/addresses').catch(() => null),
+          ApiClient.get<any>('/api/v1/customer/profile').catch(() => null),
+        ]);
+        if (!mounted) return;
+
+        const addrList = Array.isArray(addrRes)
+          ? addrRes
+          : Array.isArray(addrRes?.data)
+            ? addrRes.data
+            : [];
+
+        if (addrList.length > 0) {
+          setSavedAddresses(addrList);
+          const defaultAddr = addrList.find((a: any) => a.is_default) || addrList[0];
+          setSelectedAddressId(defaultAddr.id || '');
+          setDeliveryAddress(formatCustomerAddress(defaultAddr));
+        } else {
+          setSavedAddresses([]);
+          const profile = profRes?.data || profRes;
+          const profileAddr = profile?.address ? String(profile.address).trim() : '';
+          setDeliveryAddress(profileAddr);
+        }
+      } finally {
+        if (mounted) setAddressLoaded(true);
+      }
+    };
+
+    loadAddressesAndProfile();
+    return () => {
+      mounted = false;
+    };
+  }, [isAuthenticated]);
 
   // Strictly real cart items from CartContext (no dummy fallback products)
   const displayItems =
@@ -67,15 +134,36 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   const shippingFee = selectedItems.length > 0 ? 100 : 0;
   const finalTotal = Math.max(0, subtotal + shippingFee - discountAmount);
 
-  const handleApplyPromo = () => {
-    if (!promoCode.trim()) return;
+  const handleApplyPromo = async () => {
     const code = promoCode.trim().toUpperCase();
-    if (code === 'OFF50' || code === 'EVEREST') {
-      setDiscountAmount(500);
-      setPromoMessage('Promo code applied: Rs 500 discount');
-    } else {
-      setDiscountAmount(200);
-      setPromoMessage('Promo code applied: Rs 200 discount');
+    if (!code) {
+      setPromoError('Please enter a promo code.');
+      setPromoMessage('');
+      return;
+    }
+
+    try {
+      setIsApplyingPromo(true);
+      setPromoError('');
+      setPromoMessage('');
+      const res: any = await ApiClient.post('/api/v1/pricing/coupons/validate', {
+        code,
+        subtotal,
+      });
+      const data = res?.data || res;
+      const computedDiscount = Math.max(0, Number(data?.discountAmount ?? data?.discountValue ?? 0));
+      setDiscountAmount(computedDiscount);
+      setAppliedPromoCode(data?.couponCode || code);
+      setPromoMessage(
+        data?.message || `Promo code applied: Rs ${computedDiscount.toLocaleString()} discount`
+      );
+    } catch (err: any) {
+      setDiscountAmount(0);
+      setAppliedPromoCode('');
+      setPromoMessage('');
+      setPromoError(err?.message || 'Invalid, expired, or ineligible promo code.');
+    } finally {
+      setIsApplyingPromo(false);
     }
   };
 
@@ -84,36 +172,48 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   };
 
   const handleProceedToCheckout = () => {
+    if (!isAuthenticated) {
+      navigate('/login?redirect=/cart');
+      return;
+    }
+    setCheckoutError('');
     setStep('checkout');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handlePlaceOrder = async () => {
+    if (!deliveryAddress.trim()) {
+      setCheckoutError('Please add a delivery address before placing your order.');
+      navigate('/account?tab=addresses');
+      return;
+    }
+
     try {
       setIsSubmitting(true);
-      try {
-        const idempotencyKey = `chk_${Date.now()}`;
-        const res = await ApiClient.post<{ status: string; order: { id: string; orderNumber: string } }>(
-          '/api/orders/checkout',
-          {
-            idempotencyKey,
-            paymentGateway: selectedPaymentGateway,
-            notes: `Delivery to: ${deliveryAddress} via ${deliveryMethod}`,
-          }
-        );
-        if (res?.order?.orderNumber) {
-          setPlacedOrderId(res.order.orderNumber);
+      setCheckoutError('');
+      const idempotencyKey = `chk_${Date.now()}`;
+      const res = await ApiClient.post<{ status: string; order: { id: string; orderNumber: string } }>(
+        '/api/v1/orders/checkout',
+        {
+          idempotencyKey,
+          paymentGateway: selectedPaymentGateway,
+          shippingAddressId: selectedAddressId || undefined,
+          couponCode: appliedPromoCode || undefined,
+          discountAmount: discountAmount || 0,
+          notes: `Delivery to: ${deliveryAddress} via ${deliveryMethod}${appliedPromoCode ? ` (Coupon: ${appliedPromoCode})` : ''}`,
         }
-        await clearCart();
-      } catch {
-        setPlacedOrderId(`EP-${Date.now().toString().slice(-6)}`);
+      );
+      if (res?.order?.orderNumber) {
+        setPlacedOrderId(res.order.orderNumber);
       }
-
+      await clearCart();
       setStep('confirmation');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       if (onOrderPlaced) {
         onOrderPlaced(placedOrderId);
       }
+    } catch (err: any) {
+      setCheckoutError(err?.message || 'Failed to place order. Please verify your cart and address.');
     } finally {
       setIsSubmitting(false);
     }
@@ -835,28 +935,51 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                           <div style={{ fontSize: '13px', fontWeight: 700, color: '#111827' }}>
                             Delivery address
                           </div>
-                          <div style={{ fontSize: '12px', color: '#64748B' }}>{deliveryAddress}</div>
+                          <div style={{ fontSize: '12px', color: deliveryAddress ? '#64748B' : '#DC2626', fontWeight: deliveryAddress ? 400 : 600 }}>
+                            {!addressLoaded
+                              ? 'Loading saved address...'
+                              : deliveryAddress || 'No saved address found — please add your delivery address'}
+                          </div>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTempAddress(deliveryAddress);
-                          setEditingModal(editingModal === 'address' ? null : 'address');
-                        }}
-                        style={{
-                          backgroundColor: '#FFFFFF',
-                          border: '1px solid #E12B38',
-                          color: '#E12B38',
-                          padding: '5px 14px',
-                          borderRadius: '6px',
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Change
-                      </button>
+                      {!deliveryAddress && addressLoaded ? (
+                        <button
+                          type="button"
+                          onClick={() => navigate('/account?tab=addresses')}
+                          style={{
+                            backgroundColor: '#E12B38',
+                            border: 'none',
+                            color: '#FFFFFF',
+                            padding: '6px 14px',
+                            borderRadius: '6px',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Add Address
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTempAddress(deliveryAddress);
+                            setEditingModal(editingModal === 'address' ? null : 'address');
+                          }}
+                          style={{
+                            backgroundColor: '#FFFFFF',
+                            border: '1px solid #E12B38',
+                            color: '#E12B38',
+                            padding: '5px 14px',
+                            borderRadius: '6px',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Change
+                        </button>
+                      )}
                     </div>
 
                     {/* Row 2: Delivery method */}
@@ -1000,7 +1123,9 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                           <div style={{ fontSize: '13px', fontWeight: 700, color: '#111827' }}>
                             Order items
                           </div>
-                          <div style={{ fontSize: '12px', color: '#64748B' }}>3 items · Seller-grouped</div>
+                          <div style={{ fontSize: '12px', color: '#64748B' }}>
+                            {selectedTotalQty} {selectedTotalQty === 1 ? 'item' : 'items'} · Seller-grouped
+                          </div>
                         </div>
                       </div>
                       <button
@@ -1033,20 +1158,75 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                         border: '1px solid #CBD5E1',
                       }}
                     >
-                      <label
-                        style={{
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          color: '#111827',
-                          display: 'block',
-                          marginBottom: '6px',
-                        }}
-                      >
-                        Update Delivery Address:
-                      </label>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                        <label
+                          style={{
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            color: '#111827',
+                          }}
+                        >
+                          Select or Update Delivery Address:
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => navigate('/account?tab=addresses')}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#0B4EA2',
+                            fontSize: '11.5px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            textDecoration: 'underline',
+                          }}
+                        >
+                          Manage Saved Addresses →
+                        </button>
+                      </div>
+
+                      {savedAddresses.length > 0 && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
+                          {savedAddresses.map((addr) => {
+                            const formatted = formatCustomerAddress(addr);
+                            const isSelected = selectedAddressId === addr.id;
+                            return (
+                              <label
+                                key={addr.id}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '8px',
+                                  padding: '8px 10px',
+                                  backgroundColor: isSelected ? '#EFF6FF' : '#FFFFFF',
+                                  border: isSelected ? '1px solid #0B4EA2' : '1px solid #E2E8F0',
+                                  borderRadius: '6px',
+                                  fontSize: '12px',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <input
+                                  type="radio"
+                                  name="savedDeliveryAddr"
+                                  checked={isSelected}
+                                  onChange={() => {
+                                    setSelectedAddressId(addr.id);
+                                    setDeliveryAddress(formatted);
+                                    setTempAddress(formatted);
+                                    setEditingModal(null);
+                                  }}
+                                />
+                                <span>{formatted}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+
                       <div style={{ display: 'flex', gap: '8px' }}>
                         <input
                           type="text"
+                          placeholder="Or enter delivery street, city, phone..."
                           value={tempAddress}
                           onChange={(e) => setTempAddress(e.target.value)}
                           style={{
@@ -1060,7 +1240,10 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            if (tempAddress.trim()) setDeliveryAddress(tempAddress.trim());
+                            if (tempAddress.trim()) {
+                              setSelectedAddressId('');
+                              setDeliveryAddress(tempAddress.trim());
+                            }
                             setEditingModal(null);
                           }}
                           style={{
@@ -1305,6 +1488,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                         />
                         <button
                           type="button"
+                          disabled={isApplyingPromo}
                           onClick={handleApplyPromo}
                           style={{
                             backgroundColor: '#EA9052',
@@ -1314,15 +1498,21 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                             borderRadius: '6px',
                             fontSize: '12px',
                             fontWeight: 600,
-                            cursor: 'pointer',
+                            cursor: isApplyingPromo ? 'wait' : 'pointer',
+                            opacity: isApplyingPromo ? 0.7 : 1,
                           }}
                         >
-                          Apply
+                          {isApplyingPromo ? 'Checking...' : 'Apply'}
                         </button>
                       </div>
                       {promoMessage && (
                         <div style={{ fontSize: '11px', color: '#059669', marginTop: '4px', fontWeight: 600 }}>
                           ✓ {promoMessage}
+                        </div>
+                      )}
+                      {promoError && (
+                        <div style={{ fontSize: '11px', color: '#DC2626', marginTop: '4px', fontWeight: 600 }}>
+                          ✕ {promoError}
                         </div>
                       )}
                     </div>
@@ -1373,7 +1563,13 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                     <span>Secure checkout with saved payment methods and delivery preferences.</span>
                   </div>
 
-                  {/* Red CTA Button (Matches Image 1 & 2: "Procceed Order →") */}
+                  {checkoutError && (
+                    <div style={{ fontSize: '11.5px', color: '#DC2626', fontWeight: 600, marginTop: '6px' }}>
+                      {checkoutError}
+                    </div>
+                  )}
+
+                  {/* Red CTA Button */}
                   {step === 'cart' ? (
                     <button
                       type="button"

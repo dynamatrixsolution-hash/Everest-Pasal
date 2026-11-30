@@ -6,6 +6,7 @@ import {
   updateCustomerPreferencesHandler,
   getCustomerAddressesHandler,
   createCustomerAddressHandler,
+  updateCustomerAddressHandler,
   deleteCustomerAddressHandler,
 } from './customer.controller.js';
 import { authenticate } from '../../middleware/auth.middleware.js';
@@ -31,6 +32,7 @@ router.post(
   ]),
   createCustomerAddressHandler
 );
+router.patch('/addresses/:id', updateCustomerAddressHandler);
 router.delete('/addresses/:id', deleteCustomerAddressHandler);
 
 export default router;

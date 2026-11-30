@@ -81,7 +81,7 @@ export async function createCustomerAddressHandler(req: Request, res: Response):
     const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
     const repo = new CustomerRepository(companyCode);
 
-    const profile = await repo.getProfileByUserId(user.id);
+    const profile = await repo.ensureProfileByUserId(user.id);
     if (!profile) {
       sendError(res, 'CUSTOMER_NOT_FOUND', 'Customer profile not found', 404);
       return;
@@ -91,6 +91,30 @@ export async function createCustomerAddressHandler(req: Request, res: Response):
     sendSuccess(res, address, 'Customer address added', 201);
   } catch (error: any) {
     sendError(res, 'CREATE_ADDRESS_FAILED', error.message, 400);
+  }
+}
+
+export async function updateCustomerAddressHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const user = (req as any).user;
+    const addressId = req.params.id as string;
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const repo = new CustomerRepository(companyCode);
+
+    const profile = await repo.ensureProfileByUserId(user.id);
+    if (!profile) {
+      sendError(res, 'CUSTOMER_NOT_FOUND', 'Customer profile not found', 404);
+      return;
+    }
+
+    const updated = await repo.updateAddress(profile.id, addressId, req.body || {});
+    if (!updated) {
+      sendError(res, 'ADDRESS_NOT_FOUND', 'Address not found', 404);
+      return;
+    }
+    sendSuccess(res, updated, 'Customer address updated', 200);
+  } catch (error: any) {
+    sendError(res, 'UPDATE_ADDRESS_FAILED', error.message, 400);
   }
 }
 

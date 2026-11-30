@@ -193,33 +193,8 @@ export const MyAccountPage: React.FC = () => {
     memberSince: '2021',
   });
 
-  // Addresses State (Matching Image 2 Mockup)
-  const [addresses, setAddresses] = useState<AddressItem[]>([
-    {
-      id: 'addr-1',
-      title: 'Home',
-      fullName: 'Manish Shrestha',
-      phone: '+977 9845569978',
-      street: 'Rambazar 10, Gandaki',
-      city: 'Pokhara',
-      province: 'Gandaki',
-      postalCode: '33700',
-      area: 'Province, Pokhara, Amarsigh Chowk Area',
-      isDefault: true,
-    },
-    {
-      id: 'addr-2',
-      title: 'Office',
-      fullName: 'Manish Shrestha',
-      phone: '+977 9845569978',
-      street: 'Rambazar 10, Gandaki',
-      city: 'Pokhara',
-      province: 'Gandaki',
-      postalCode: '33700',
-      area: 'Province, Pokhara, Amarsigh Chowk Area',
-      isDefault: false,
-    },
-  ]);
+  // Addresses State (Strictly populated from PostgreSQL /api/v1/customer/addresses)
+  const [addresses, setAddresses] = useState<AddressItem[]>([]);
 
   // Address Modal State (Matching Image 2 Exact Mockup)
   const [isAddressModalOpen, setIsAddressModalOpen] = useState<boolean>(false);
@@ -808,19 +783,19 @@ export const MyAccountPage: React.FC = () => {
 
     ApiClient.get('/api/v1/customer/addresses')
       .then((res: any) => {
-        const list = res?.data || res;
-        if (!active || !Array.isArray(list) || list.length === 0) return;
+        const list = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
+        if (!active) return;
         setAddresses(
           list.map((a: any, i: number) => ({
             id: a.id,
-            title: a.address_type === 'OFFICE' ? 'Office' : i === 0 ? 'Home' : 'Address',
+            title: a.address_type === 'OFFICE' ? 'Office' : i === 0 ? 'Home' : 'Location',
             fullName: a.recipient_name || profileData.fullName,
             phone: a.recipient_phone || '',
             street: a.address_line1 || '',
             city: a.city_code || 'Kathmandu',
             province: a.address_line2 || 'Bagmati',
             postalCode: a.postal_code || '',
-            area: `${a.city_code || 'Nepal'}`,
+            area: [a.address_line2, a.city_code].filter(Boolean).join(', ') || 'Nepal',
             isDefault: Boolean(a.is_default),
           }))
         );
@@ -1074,41 +1049,24 @@ export const MyAccountPage: React.FC = () => {
     showToast('Support ticket saved! Our team will assist you shortly.');
   };
 
-  // Save Location from Modal (Supports Add New & Edit Existing)
+  // Save Location from Modal (Supports Add New & Edit Existing in PostgreSQL)
   const handleSaveLocation = async (e: React.FormEvent) => {
     e.preventDefault();
-    const finalFullName = addressForm.fullName.trim() || profileData.fullName;
-    const finalStreet = addressForm.addressLine.trim() || 'Kathmandu';
+    const finalFullName = addressForm.fullName.trim() || profileData.fullName || 'Customer';
+    const finalStreet = addressForm.addressLine.trim();
     const finalCity = addressForm.city.trim() || 'Kathmandu';
     const finalProvince = addressForm.province.trim() || 'Bagmati';
     const finalPostalCode = addressForm.postalCode.trim() || '44600';
     const finalPhone = addressForm.phone.trim() || '9800000000';
 
+    if (!finalStreet) {
+      showToast('Please enter a street / delivery address.');
+      return;
+    }
+
     if (editingAddress) {
-      setAddresses((prev) =>
-        prev.map((a) =>
-          a.id === editingAddress.id
-            ? {
-              ...a,
-              fullName: finalFullName,
-              phone: finalPhone,
-              street: finalStreet,
-              city: finalCity,
-              province: finalProvince,
-              postalCode: finalPostalCode,
-              area: `${finalProvince}, ${finalCity}`,
-              isDefault: addressForm.isDefault,
-            }
-            : addressForm.isDefault
-              ? { ...a, isDefault: false }
-              : a
-        )
-      );
-      showToast('Address updated successfully!');
-    } else {
-      let dbId = `addr-${Date.now()}`;
       try {
-        const res: any = await ApiClient.post('/api/v1/customer/addresses', {
+        const res: any = await ApiClient.patch(`/api/v1/customer/addresses/${editingAddress.id}`, {
           recipientName: finalFullName,
           phoneNo: finalPhone,
           addressLine1: finalStreet,
@@ -1118,27 +1076,71 @@ export const MyAccountPage: React.FC = () => {
           postalCode: finalPostalCode,
           isDefault: addressForm.isDefault,
         });
-        if (res?.data?.id) dbId = res.data.id;
-      } catch { }
-
-      const newAddr: AddressItem = {
-        id: dbId,
-        title: addresses.length === 0 ? 'Home' : addresses.length === 1 ? 'Office' : 'Location',
-        fullName: finalFullName,
-        phone: finalPhone,
-        street: finalStreet,
-        city: finalCity,
-        province: finalProvince,
-        postalCode: finalPostalCode,
-        area: `${finalProvince}, ${finalCity}`,
-        isDefault: addressForm.isDefault,
-      };
-
-      if (addressForm.isDefault) {
-        setAddresses((prev) => prev.map((a) => ({ ...a, isDefault: false })));
+        const saved = res?.data || res;
+        setAddresses((prev) =>
+          prev.map((a) =>
+            a.id === editingAddress.id
+              ? {
+                  ...a,
+                  id: saved?.id || a.id,
+                  fullName: finalFullName,
+                  phone: finalPhone,
+                  street: finalStreet,
+                  city: finalCity,
+                  province: finalProvince,
+                  postalCode: finalPostalCode,
+                  area: `${finalProvince}, ${finalCity}`,
+                  isDefault: addressForm.isDefault,
+                }
+              : addressForm.isDefault
+                ? { ...a, isDefault: false }
+                : a
+          )
+        );
+        showToast('Address updated in database!');
+      } catch (err: any) {
+        showToast(err?.message || 'Unable to update address');
+        return;
       }
-      setAddresses((prev) => [...prev, newAddr]);
-      showToast('New location saved to database!');
+    } else {
+      try {
+        const res: any = await ApiClient.post('/api/v1/customer/addresses', {
+          recipientName: finalFullName,
+          phoneNo: finalPhone,
+          addressLine1: finalStreet,
+          addressLine2: finalProvince,
+          city: finalCity,
+          stateProvince: finalProvince,
+          postalCode: finalPostalCode,
+          isDefault: addresses.length === 0 ? true : addressForm.isDefault,
+        });
+        const saved = res?.data || res;
+        const dbId = saved?.id || `addr-${Date.now()}`;
+        const makeDefault = addresses.length === 0 ? true : addressForm.isDefault;
+
+        const newAddr: AddressItem = {
+          id: dbId,
+          title: addresses.length === 0 ? 'Home' : addresses.length === 1 ? 'Office' : 'Location',
+          fullName: finalFullName,
+          phone: finalPhone,
+          street: finalStreet,
+          city: finalCity,
+          province: finalProvince,
+          postalCode: finalPostalCode,
+          area: `${finalProvince}, ${finalCity}`,
+          isDefault: makeDefault,
+        };
+
+        if (makeDefault) {
+          setAddresses((prev) => [...prev.map((a) => ({ ...a, isDefault: false })), newAddr]);
+        } else {
+          setAddresses((prev) => [...prev, newAddr]);
+        }
+        showToast('New location saved to database!');
+      } catch (err: any) {
+        showToast(err?.message || 'Unable to save address');
+        return;
+      }
     }
 
     setIsAddressModalOpen(false);
@@ -2030,8 +2032,23 @@ export const MyAccountPage: React.FC = () => {
                   </button>
                 </div>
 
-                {/* Address Cards List (Matches Image 2 Exactly) */}
+                {/* Address Cards List */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                  {addresses.length === 0 && (
+                    <div
+                      style={{
+                        backgroundColor: '#FFFFFF',
+                        border: '1px solid #E2E8F0',
+                        borderRadius: '12px',
+                        padding: '32px 24px',
+                        textAlign: 'center',
+                        color: '#64748B',
+                        fontSize: '13.5px',
+                      }}
+                    >
+                      You have no saved delivery addresses yet. Click <strong>+ Add Address</strong> above to save one for checkout.
+                    </div>
+                  )}
                   {addresses.map((addr) => (
                     <div
                       key={addr.id}
