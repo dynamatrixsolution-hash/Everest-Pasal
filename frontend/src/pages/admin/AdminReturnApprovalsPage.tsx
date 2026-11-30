@@ -10,8 +10,10 @@ import {
   Clock,
   ShieldCheck,
   FileText,
+  Download,
 } from 'lucide-react';
 import { ApiClient } from '../../api/client.js';
+import { openExportDialog } from '../../utils/documentExport.js';
 
 interface ApprovalCase {
   returnId: string;
@@ -45,11 +47,12 @@ export const AdminReturnApprovalsPage: React.FC = () => {
 
   const fetchApprovalsQueue = async () => {
     try {
-      const res: any = await ApiClient.get('/admin/returns/approvals');
-      if (res && res.data && res.data.queue) {
-        setQueue(res.data.queue);
-        if (!selectedCase && res.data.queue.length > 0) {
-          setSelectedCase(res.data.queue[0]);
+      const res: any = await ApiClient.get('/api/v1/admin/returns/approvals');
+      const rawQueue = res?.queue || res?.data?.queue;
+      if (Array.isArray(rawQueue)) {
+        setQueue(rawQueue);
+        if (!selectedCase && rawQueue.length > 0) {
+          setSelectedCase(rawQueue[0]);
         }
       }
     } catch (err) {
@@ -65,7 +68,7 @@ export const AdminReturnApprovalsPage: React.FC = () => {
     if (!selectedCase) return;
     setIsProcessing(true);
     try {
-      await ApiClient.post(`/admin/returns/approvals/${selectedCase.returnId}/approve`, {
+      await ApiClient.post(`/api/v1/admin/returns/approvals/${selectedCase.returnId}/approve`, {
         note: reviewNote || 'Return approved by administrator',
       });
       setActionSuccess(`Return ${selectedCase.returnId} has been approved for warehouse intake.`);
@@ -83,7 +86,7 @@ export const AdminReturnApprovalsPage: React.FC = () => {
     if (!selectedCase) return;
     setIsProcessing(true);
     try {
-      await ApiClient.post(`/admin/returns/approvals/${selectedCase.returnId}/reject`, {
+      await ApiClient.post(`/api/v1/admin/returns/approvals/${selectedCase.returnId}/reject`, {
         reason: reviewNote || 'Policy ineligible',
       });
       setActionSuccess(`Return ${selectedCase.returnId} has been rejected.`);
@@ -116,24 +119,63 @@ export const AdminReturnApprovalsPage: React.FC = () => {
             Review policy eligibility and authorize the return—not the refund.
           </p>
         </div>
-        <button
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '7px',
-            backgroundColor: '#FFFFFF',
-            border: '1px solid #E2E8F0',
-            borderRadius: '8px',
-            padding: '9px 16px',
-            fontSize: '12.5px',
-            fontWeight: 600,
-            color: '#0F172A',
-            cursor: 'pointer',
-          }}
-        >
-          <BookOpen size={14} color="#0F172A" />
-          <span>Return policy</span>
-        </button>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <button
+            onClick={() =>
+              openExportDialog({
+                filename: `Everest_Pasal_Return_Approvals_${new Date().toISOString().slice(0, 10)}`,
+                title: 'Everest Pasal - Return Approvals Queue',
+                subtitle: 'System Admin Control Center • Returns & Refunds',
+                headers: ['Return ID', 'Order ID', 'Customer', 'Phone', 'Item', 'SKU', 'Reason', 'Amount (NPR)', 'Submitted'],
+                rows: filteredQueue.map((c) => [
+                  c.returnId,
+                  c.orderId,
+                  c.customer,
+                  c.phone,
+                  c.returnedItem,
+                  c.sku,
+                  c.reason,
+                  c.amount,
+                  c.submittedDate,
+                ]),
+              })
+            }
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '7px',
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #E2E8F0',
+              borderRadius: '8px',
+              padding: '9px 16px',
+              fontSize: '12.5px',
+              fontWeight: 600,
+              color: '#0F172A',
+              cursor: 'pointer',
+            }}
+          >
+            <Download size={14} color="#0F172A" />
+            <span>Export</span>
+          </button>
+          <button
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '7px',
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #E2E8F0',
+              borderRadius: '8px',
+              padding: '9px 16px',
+              fontSize: '12.5px',
+              fontWeight: 600,
+              color: '#0F172A',
+              cursor: 'pointer',
+            }}
+          >
+            <BookOpen size={14} color="#0F172A" />
+            <span>Return policy</span>
+          </button>
+        </div>
       </div>
 
       {/* 2. Top 3 KPI Cards matching media_1795254092874_4dc9995d.jpg */}

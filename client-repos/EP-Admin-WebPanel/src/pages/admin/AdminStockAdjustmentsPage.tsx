@@ -200,7 +200,7 @@ export const AdminStockAdjustmentsPage: React.FC = () => {
   const fetchAdjustments = async () => {
     try {
       setLoading(true);
-      const res = await ApiClient.get<any>('/admin/inventory/adjustments');
+      const res = await ApiClient.get<any>('/api/v1/admin/inventory/adjustments');
       if (res && res.adjustments && res.adjustments.length > 0) {
         setAdjustments(res.adjustments);
       } else {
@@ -249,7 +249,7 @@ export const AdminStockAdjustmentsPage: React.FC = () => {
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      const res = await ApiClient.post<any>('/admin/inventory/adjustments', createForm);
+      const res = await ApiClient.post<any>('/api/v1/admin/inventory/adjustments', createForm);
       setAdjustments((prev) => [res, ...prev]);
       setIsCreateModalOpen(false);
       showToast(`Adjustment registered for ${createForm.sku}`);
@@ -266,7 +266,7 @@ export const AdminStockAdjustmentsPage: React.FC = () => {
     if (!selectedPendingAdj) return;
     setIsSubmitting(true);
     try {
-      await ApiClient.post(`/admin/inventory/adjustments/${selectedPendingAdj.id}/review`, {
+      await ApiClient.post(`/api/v1/admin/inventory/adjustments/${selectedPendingAdj.id}/review`, {
         decision,
       });
 

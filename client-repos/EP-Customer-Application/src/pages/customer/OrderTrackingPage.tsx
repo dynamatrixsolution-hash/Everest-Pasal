@@ -22,6 +22,11 @@ export const OrderTrackingPage: React.FC<{ orderId?: string }> = ({ orderId = 'E
   const effectiveOrderId = query?.get('orderId') || query?.get('id') || orderId;
   const [copiedTracking, setCopiedTracking] = useState<boolean>(false);
   const [trackingNumber, setTrackingNumber] = useState<string>('EP-TRK-9928374');
+  const [orderMeta, setOrderMeta] = useState({
+    placedAt: '12 Oct 2026, 10:45 AM',
+    totalFormatted: 'Rs 4,299.00',
+    paymentMethod: 'ESEWA Wallet',
+  });
 
   const defaultTimeline: TrackingEvent[] = [
     {
@@ -91,16 +96,51 @@ export const OrderTrackingPage: React.FC<{ orderId?: string }> = ({ orderId = 'E
 
   useEffect(() => {
     if (!effectiveOrderId) return;
-    ApiClient.get<any>(`/api/v1/fulfillment/track/${effectiveOrderId}`)
+    ApiClient.get<any>(`/api/v1/mobile/order/${encodeURIComponent(effectiveOrderId)}/track`)
       .then((res: any) => {
         const data = res?.data || res;
-        if (data?.trackingNumber) setTrackingNumber(data.trackingNumber);
-        if (data?.timeline && Array.isArray(data.timeline)) {
-          setTimeline(data.timeline);
+        if (data?.orderNumber) {
+          setTrackingNumber(`EP-TRK-${String(data.orderNumber).replace(/[^A-Z0-9]/gi, '').slice(-7)}`);
+        }
+        if (data?.placedAt || data?.totalAmount !== undefined || data?.paymentStatus) {
+          setOrderMeta((prev) => ({
+            placedAt: data.placedAt ? new Date(data.placedAt).toLocaleString() : prev.placedAt,
+            totalFormatted:
+              data.totalAmount !== undefined
+                ? `NPR ${Number(data.totalAmount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                : prev.totalFormatted,
+            paymentMethod: data.paymentStatus ? `${data.paymentStatus}` : prev.paymentMethod,
+          }));
+        }
+        if (Array.isArray(data?.timeline) && data.timeline.length > 0) {
+          setTimeline(
+            data.timeline.map((step: any, idx: number, arr: any[]) => ({
+              title: step.label || step.title || step.step,
+              timestamp: step.timestamp ? new Date(step.timestamp).toLocaleString() : step.completed ? 'Completed' : 'Pending',
+              completed: Boolean(step.completed),
+              active: Boolean(step.completed) && !arr[idx + 1]?.completed,
+              iconType:
+                step.step === 'DELIVERED'
+                  ? 'delivered'
+                  : step.step === 'SHIPPED'
+                  ? 'truck'
+                  : step.completed
+                  ? 'check'
+                  : 'clock',
+            }))
+          );
         }
       })
       .catch(() => {
-        // Fallback gracefully
+        ApiClient.get<any>(`/api/v1/fulfillment/track/${effectiveOrderId}`)
+          .then((res: any) => {
+            const data = res?.data || res;
+            if (data?.trackingNumber) setTrackingNumber(data.trackingNumber);
+            if (data?.timeline && Array.isArray(data.timeline)) {
+              setTimeline(data.timeline);
+            }
+          })
+          .catch(() => {});
       });
   }, [effectiveOrderId]);
 
@@ -174,7 +214,7 @@ export const OrderTrackingPage: React.FC<{ orderId?: string }> = ({ orderId = 'E
                 DATE PLACED
               </div>
               <div style={{ fontSize: '14px', fontWeight: 700, color: '#111827', marginTop: '4px' }}>
-                12 Oct 2026, 10:45 AM
+                {orderMeta.placedAt}
               </div>
             </div>
 
@@ -183,7 +223,7 @@ export const OrderTrackingPage: React.FC<{ orderId?: string }> = ({ orderId = 'E
                 TOTAL AMOUNT
               </div>
               <div style={{ fontSize: '15px', fontWeight: 800, color: '#E63946', marginTop: '4px' }}>
-                Rs 4,299.00
+                {orderMeta.totalFormatted}
               </div>
             </div>
 
@@ -192,7 +232,7 @@ export const OrderTrackingPage: React.FC<{ orderId?: string }> = ({ orderId = 'E
                 PAYMENT METHOD
               </div>
               <div style={{ fontSize: '14px', fontWeight: 700, color: '#111827', marginTop: '4px' }}>
-                ESEWA Wallet
+                {orderMeta.paymentMethod}
               </div>
             </div>
           </div>

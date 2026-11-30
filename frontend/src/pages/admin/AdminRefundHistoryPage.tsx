@@ -223,7 +223,7 @@ export const AdminRefundHistoryPage: React.FC = () => {
 
   const fetchRefundHistory = async () => {
     try {
-      const res: any = await ApiClient.get('/admin/returns/refund-history');
+      const res: any = await ApiClient.get('/api/v1/admin/returns/refund-history');
       if (res && res.data && res.data.history && res.data.history.length > 0) {
         setHistory(res.data.history);
       }

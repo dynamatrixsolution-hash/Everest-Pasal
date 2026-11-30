@@ -169,7 +169,7 @@ export const AdminStockReservationsPage: React.FC = () => {
   const fetchReservations = async () => {
     try {
       setLoading(true);
-      const res = await ApiClient.get<any>('/admin/inventory/reservations');
+      const res = await ApiClient.get<any>('/api/v1/admin/inventory/reservations');
       if (res && res.items && res.items.length > 0) {
         setItems(res.items);
       } else {

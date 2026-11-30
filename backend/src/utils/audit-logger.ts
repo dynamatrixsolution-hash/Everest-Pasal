@@ -18,14 +18,28 @@ export interface StructuredLogPayload {
   metadata?: Record<string, any>;
 }
 
+const SENSITIVE_KEY_PATTERN = /(password|secret|token|authorization|apikey|api_key|apisecret|api_secret|credential|cookie)/i;
+
+function redactSensitive(value: any): any {
+  if (Array.isArray(value)) return value.map(redactSensitive);
+  if (value && typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = SENSITIVE_KEY_PATTERN.test(k) ? '[REDACTED]' : redactSensitive(v);
+    }
+    return out;
+  }
+  return value;
+}
+
 /**
  * Emits a structured JSON log to stdout/stderr without secrets or personal data.
  */
 export function logStructured(payload: StructuredLogPayload): void {
-  const cleanPayload = {
+  const cleanPayload = redactSensitive({
     ...payload,
     timestamp: new Date().toISOString(),
-  };
+  });
   if (payload.status === 'FAILED') {
     console.error(`[AUDIT] ${JSON.stringify(cleanPayload)}`);
   } else {

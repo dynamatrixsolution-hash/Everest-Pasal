@@ -20,8 +20,11 @@ import {
   X,
   Send,
   SlidersHorizontal,
+  Download,
 } from 'lucide-react';
 import { ApiClient } from '../../api/client.js';
+import { ImageUploadInput } from '../../components/Common/ImageUploadInput.js';
+import { openExportDialog } from '../../utils/documentExport.js';
 
 interface AgentRecord {
   id: string;
@@ -165,15 +168,30 @@ export const AdminAgentsPage: React.FC = () => {
   const [newAgentEmail, setNewAgentEmail] = useState('');
   const [newAgentPhone, setNewAgentPhone] = useState('');
   const [newAgentRegion, setNewAgentRegion] = useState('Kathmandu Valley');
+  const [newAgentAvatar, setNewAgentAvatar] = useState('');
 
   useEffect(() => {
-    ApiClient.get<{ data: any }>('/api/v1/admin/agents')
+    ApiClient.get<any>('/api/v1/admin/agents')
       .then((res) => {
-        if (res?.data?.agents && Array.isArray(res.data.agents)) {
-          setAgents(res.data.agents);
-          if (res.data.agents.length > 0) {
-            setSelectedAgent(res.data.agents[0]);
-          }
+        const rawAgents = res?.agents || res?.data?.agents;
+        if (Array.isArray(rawAgents) && rawAgents.length > 0) {
+          const normalized: AgentRecord[] = rawAgents.map((a: any, idx: number) => ({
+            id: String(a.id || idx + 1),
+            agentId: a.agentId || a.id || `AGT-${1001 + idx}`,
+            name: a.name || 'Field Agent',
+            joinedDate: a.joinedDate || (a.joined ? String(a.joined).replace(/^Joined\s+/i, '') : 'Today'),
+            phone: a.fullPhone || a.phone || '+977-9800000000',
+            email: a.email || 'agent@everestpasal.com',
+            region: a.region || 'Kathmandu Valley',
+            status: a.status === 'Suspended' ? 'Suspended' : a.status === 'Inactive' ? 'Inactive' : 'Active',
+            orders30d: Number(a.orders30d ?? a.ordersCount ?? 0),
+            gmv30d: Number(a.gmv30d ?? a.gmvAmount ?? 0),
+            totalEarned: Number(a.totalEarned ?? a.commissionAmount ?? 0),
+            availableBalance: Number(a.availableBalance ?? a.commissionAmount ?? 0),
+            note: a.note || a.statusNote,
+          }));
+          setAgents(normalized);
+          setSelectedAgent(normalized[0]);
         }
       })
       .catch(() => {
@@ -192,17 +210,31 @@ export const AdminAgentsPage: React.FC = () => {
     }
   };
 
-  const handleCreateAgent = (e: React.FormEvent) => {
+  const handleCreateAgent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newAgentName || !newAgentPhone) return;
-    const newId = `AGT-${1000 + agents.length + 1}`;
+    const emailVal = newAgentEmail || `${newAgentName.toLowerCase().replace(/\s+/g, '.')}@everestpasal.com`;
+    let createdAgentId = `AGT-${1000 + agents.length + 1}`;
+    try {
+      const res: any = await ApiClient.post('/api/v1/admin/agents', {
+        name: newAgentName,
+        phone: newAgentPhone,
+        email: emailVal,
+        region: newAgentRegion,
+        avatar: newAgentAvatar || undefined,
+      });
+      const created = res?.agent || res?.data?.agent || res;
+      if (created?.agentId) createdAgentId = created.agentId;
+    } catch {
+      // Optimistic fallback
+    }
     const newObj: AgentRecord = {
       id: String(agents.length + 1),
-      agentId: newId,
+      agentId: createdAgentId,
       name: newAgentName,
       joinedDate: 'Today',
       phone: newAgentPhone,
-      email: newAgentEmail || `${newAgentName.toLowerCase().replace(/\s+/g, '.')}@example.test`,
+      email: emailVal,
       region: newAgentRegion,
       status: 'Active',
       orders30d: 0,
@@ -216,6 +248,7 @@ export const AdminAgentsPage: React.FC = () => {
     setNewAgentName('');
     setNewAgentEmail('');
     setNewAgentPhone('');
+    setNewAgentAvatar('');
   };
 
   const filteredAgents = agents.filter((a) => {
@@ -262,26 +295,67 @@ export const AdminAgentsPage: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => setIsAddModalOpen(true)}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            backgroundColor: '#0B4EA2',
-            color: '#FFFFFF',
-            border: 'none',
-            borderRadius: '6px',
-            padding: '9px 18px',
-            fontSize: '13px',
-            fontWeight: 600,
-            cursor: 'pointer',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-          }}
-        >
-          <Plus size={16} />
-          <span>+ Add agent</span>
-        </button>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <button
+            onClick={() =>
+              openExportDialog({
+                filename: `Everest_Pasal_Agents_${new Date().toISOString().slice(0, 10)}`,
+                title: 'Everest Pasal - Field Sales Agents Directory',
+                subtitle: 'System Admin Control Center • Agent Management',
+                headers: ['Agent ID', 'Full Name', 'Phone', 'Email', 'Region', 'Status', '30d Orders', '30d GMV (NPR)', 'Total Earned (NPR)', 'Joined Date'],
+                rows: filteredAgents.map((a) => [
+                  a.agentId,
+                  a.name,
+                  a.phone,
+                  a.email,
+                  a.region,
+                  a.status,
+                  a.orders30d,
+                  a.gmv30d,
+                  a.totalEarned,
+                  a.joinedDate,
+                ]),
+              })
+            }
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '7px',
+              backgroundColor: '#FFFFFF',
+              color: '#0F172A',
+              border: '1px solid #CBD5E1',
+              borderRadius: '6px',
+              padding: '9px 16px',
+              fontSize: '13px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            <Download size={15} />
+            <span>Export</span>
+          </button>
+
+          <button
+            onClick={() => setIsAddModalOpen(true)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              backgroundColor: '#0B4EA2',
+              color: '#FFFFFF',
+              border: 'none',
+              borderRadius: '6px',
+              padding: '9px 18px',
+              fontSize: '13px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+            }}
+          >
+            <Plus size={16} />
+            <span>+ Add agent</span>
+          </button>
+        </div>
       </div>
 
       {/* 4 Summary KPI Cards */}
@@ -305,7 +379,7 @@ export const AdminAgentsPage: React.FC = () => {
             Onboarded agents
           </div>
           <div style={{ fontSize: '26px', fontWeight: 700, color: '#0F172A', marginTop: '6px' }}>
-            32
+            {agents.length}
           </div>
           <div style={{ fontSize: '11.5px', color: '#94A3B8', marginTop: '4px' }}>
             In agent registry
@@ -325,7 +399,7 @@ export const AdminAgentsPage: React.FC = () => {
             Active
           </div>
           <div style={{ fontSize: '26px', fontWeight: 700, color: '#16A34A', marginTop: '6px' }}>
-            {activeCount + 16}
+            {activeCount}
           </div>
           <div style={{ fontSize: '11.5px', color: '#16A34A', marginTop: '4px' }}>
             Selling in last 30 days
@@ -345,7 +419,7 @@ export const AdminAgentsPage: React.FC = () => {
             Inactive
           </div>
           <div style={{ fontSize: '26px', fontWeight: 700, color: '#475569', marginTop: '6px' }}>
-            {inactiveCount + 3}
+            {inactiveCount}
           </div>
           <div style={{ fontSize: '11.5px', color: '#64748B', marginTop: '4px' }}>
             No orders in 30 days
@@ -365,7 +439,7 @@ export const AdminAgentsPage: React.FC = () => {
             Suspended
           </div>
           <div style={{ fontSize: '26px', fontWeight: 700, color: '#E63946', marginTop: '6px' }}>
-            {suspendedCount + 2}
+            {suspendedCount}
           </div>
           <div style={{ fontSize: '11.5px', color: '#E63946', marginTop: '4px' }}>
             Blocked by admin / compliance
@@ -988,6 +1062,16 @@ export const AdminAgentsPage: React.FC = () => {
                   <option value="Dharan">Dharan</option>
                   <option value="Hetauda">Hetauda</option>
                 </select>
+              </div>
+
+              <div>
+                <ImageUploadInput
+                  label="Agent Photo / ID Card"
+                  category="agents"
+                  value={newAgentAvatar}
+                  onChange={setNewAgentAvatar}
+                  helperText="Upload field agent profile photo or citizenship ID scan"
+                />
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>

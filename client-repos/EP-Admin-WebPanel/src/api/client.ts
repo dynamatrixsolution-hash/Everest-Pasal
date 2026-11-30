@@ -54,7 +54,10 @@ export class ApiClient {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const normalizedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+    let normalizedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+    if (normalizedEndpoint.startsWith('/admin/')) {
+      normalizedEndpoint = `/api/v1${normalizedEndpoint}`;
+    }
     const url = endpoint.startsWith('http') ? endpoint : `${API_BASE_URL}${normalizedEndpoint}`;
 
     try {
@@ -81,9 +84,29 @@ export class ApiClient {
         throw new Error(errorMsg);
       }
 
-      // If backend wrapped in { success: true, data: ... }, extract data if needed, else return payload
+      // If backend wrapped in { success: true, data: ... }, unwrap data while preserving
+      // non-enumerable .data self-reference and sibling metadata (metrics, pagination, summary)
       if (payload && typeof payload === 'object' && 'data' in payload && payload.data !== undefined) {
-        return payload.data as T;
+        const unwrapped = payload.data;
+        if (unwrapped && typeof unwrapped === 'object') {
+          if (!('data' in unwrapped)) {
+            Object.defineProperty(unwrapped, 'data', {
+              value: unwrapped,
+              enumerable: false,
+              configurable: true,
+            });
+          }
+          for (const key of Object.keys(payload)) {
+            if (key !== 'data' && !(key in unwrapped)) {
+              Object.defineProperty(unwrapped, key, {
+                value: payload[key],
+                enumerable: false,
+                configurable: true,
+              });
+            }
+          }
+        }
+        return unwrapped as T;
       }
 
       return payload as T;

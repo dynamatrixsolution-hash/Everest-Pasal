@@ -272,7 +272,7 @@ export const VendorStorePage: React.FC = () => {
     if (!file) return;
     try {
       showToast('Uploading store logo...');
-      const res = await uploadImageFile(file);
+      const res = await uploadImageFile(file, { category: 'vendor-logos' });
       if (res.url) {
         setBranding((prev) => ({
           ...prev,
@@ -296,7 +296,7 @@ export const VendorStorePage: React.FC = () => {
     if (!file) return;
     try {
       showToast('Uploading cover image...');
-      const res = await uploadImageFile(file);
+      const res = await uploadImageFile(file, { category: 'vendor-logos' });
       if (res.url) {
         setBranding((prev) => ({
           ...prev,

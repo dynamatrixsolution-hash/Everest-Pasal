@@ -7,6 +7,7 @@ import React, { useState, useEffect } from 'react';
 import { ApiClient } from '../../api/client.js';
 import { StatusBadge } from '../../components/Common/StatusBadge.js';
 import { Modal } from '../../components/Common/Modal.js';
+import { openExportDialog } from '../../utils/documentExport.js';
 
 interface OrderItem {
   id: string;
@@ -164,9 +165,41 @@ export const CustomerOrdersPage: React.FC<{ initialOrderId?: string | null }> = 
 
   return (
     <div style={{ paddingBottom: '40px' }}>
-      <h1 style={{ fontSize: '22px', fontWeight: 700, color: '#f8fafc', margin: '0 0 20px 0' }}>
-        📦 My Orders & Multi-Package Tracking
-      </h1>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
+        <h1 style={{ fontSize: '22px', fontWeight: 700, color: '#f8fafc', margin: 0 }}>
+          📦 My Orders & Multi-Package Tracking
+        </h1>
+        <button
+          onClick={() =>
+            openExportDialog({
+              filename: `Everest_Pasal_My_Orders_${new Date().toISOString().slice(0, 10)}`,
+              title: 'Everest Pasal - Customer Order History & Invoices',
+              headers: ['Order Number', 'Status', 'Placed Date', 'Items Count', 'Subtotal (NPR)', 'Shipping (NPR)', 'Total Amount (NPR)'],
+              rows: orders.map((o) => [
+                o.orderNumber,
+                o.status,
+                new Date(o.placedAt).toLocaleString(),
+                o.items.length,
+                Number(o.subtotal),
+                Number(o.shippingAmount),
+                Number(o.totalAmount),
+              ]),
+            })
+          }
+          style={{
+            backgroundColor: '#1e293b',
+            border: '1px solid #38bdf8',
+            color: '#38bdf8',
+            padding: '8px 14px',
+            borderRadius: '8px',
+            fontSize: '12.5px',
+            fontWeight: 600,
+            cursor: 'pointer',
+          }}
+        >
+          Export Orders / Invoice
+        </button>
+      </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '24px', alignItems: 'start' }}>
         {/* Left List of Orders */}

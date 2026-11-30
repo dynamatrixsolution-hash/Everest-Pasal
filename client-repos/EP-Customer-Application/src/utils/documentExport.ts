@@ -21,6 +21,7 @@ export interface TableExportOptions {
   rows: (string | number | boolean | null | undefined)[][];
   totals?: Record<string, string | number> | TableExportTotalItem[];
   footerNotes?: string[];
+  skipFormatPicker?: boolean;
   branding?: {
     storeName?: string;
     storeEmail?: string;
@@ -39,9 +40,103 @@ export function normalizeTotals(totals?: Record<string, string | number> | Table
 }
 
 // ==============================================================================
-// 1. CSV EXPORT ENGINE (RFC 4180 Compliant)
+// 0. UNIVERSAL MULTI-FORMAT EXPORT DIALOG (CSV • EXCEL .XLSX • PDF • WORD .DOCX)
+// Provides instant 1-click choice of all 4 formats on every page in the platform
+// ==============================================================================
+export function openExportDialog(options: TableExportOptions): void {
+  if (typeof document === 'undefined') {
+    exportToCsvDirect(options);
+    return;
+  }
+
+  const existing = document.getElementById('ep-universal-export-modal');
+  if (existing) existing.remove();
+
+  const cleanBase = options.filename.replace(/\.(csv|xlsx|pdf|docx)$/i, '');
+
+  const overlay = document.createElement('div');
+  overlay.id = 'ep-universal-export-modal';
+  overlay.style.cssText =
+    'position:fixed;inset:0;background:rgba(15,23,42,0.55);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px;font-family:Poppins,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;';
+
+  const card = document.createElement('div');
+  card.style.cssText =
+    'background:#FFFFFF;border-radius:14px;width:100%;max-width:460px;box-shadow:0 24px 48px rgba(15,23,42,0.22);border:1px solid #E2E8F0;overflow:hidden;';
+
+  card.innerHTML = `
+    <div style="padding:18px 22px;border-bottom:1px solid #F1F5F9;display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <div style="font-size:15px;font-weight:700;color:#0F172A;">Export Document / Report</div>
+        <div style="font-size:12px;color:#64748B;margin-top:2px;">${escapeHtml(options.title)} (${options.rows.length} rows)</div>
+      </div>
+      <button id="ep-exp-close" type="button" style="background:none;border:none;font-size:20px;line-height:1;color:#94A3B8;cursor:pointer;padding:4px;">&times;</button>
+    </div>
+    <div style="padding:18px 22px;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <button type="button" data-fmt="xlsx" style="text-align:left;padding:14px;border-radius:10px;border:1px solid #CBD5E1;background:#F8FAFC;cursor:pointer;transition:all 0.15s;">
+        <div style="font-size:13px;font-weight:700;color:#0F172A;">📊 Excel (.xlsx)</div>
+        <div style="font-size:11px;color:#64748B;margin-top:3px;">Native Microsoft Excel &amp; Sheets</div>
+      </button>
+      <button type="button" data-fmt="csv" style="text-align:left;padding:14px;border-radius:10px;border:1px solid #CBD5E1;background:#F8FAFC;cursor:pointer;transition:all 0.15s;">
+        <div style="font-size:13px;font-weight:700;color:#0F172A;">📄 CSV (.csv)</div>
+        <div style="font-size:11px;color:#64748B;margin-top:3px;">UTF-8 comma-separated data</div>
+      </button>
+      <button type="button" data-fmt="pdf" style="text-align:left;padding:14px;border-radius:10px;border:1px solid #CBD5E1;background:#F8FAFC;cursor:pointer;transition:all 0.15s;">
+        <div style="font-size:13px;font-weight:700;color:#0F172A;">📕 PDF Report (.pdf)</div>
+        <div style="font-size:11px;color:#64748B;margin-top:3px;">Print-ready A4 compliance PDF</div>
+      </button>
+      <button type="button" data-fmt="docx" style="text-align:left;padding:14px;border-radius:10px;border:1px solid #CBD5E1;background:#F8FAFC;cursor:pointer;transition:all 0.15s;">
+        <div style="font-size:13px;font-weight:700;color:#0F172A;">📝 Word (.docx)</div>
+        <div style="font-size:11px;color:#64748B;margin-top:3px;">Editable Microsoft Word doc</div>
+      </button>
+    </div>
+    <div style="padding:12px 22px;background:#F8FAFC;border-top:1px solid #F1F5F9;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#64748B;">
+      <span>Includes active search &amp; filter criteria</span>
+      <button id="ep-exp-cancel" type="button" style="background:#FFFFFF;border:1px solid #CBD5E1;border-radius:6px;padding:5px 12px;font-size:11.5px;font-weight:600;color:#475569;cursor:pointer;">Cancel</button>
+    </div>
+  `;
+
+  overlay.appendChild(card);
+  document.body.appendChild(overlay);
+
+  const close = () => overlay.remove();
+  overlay.addEventListener('click', (ev) => {
+    if (ev.target === overlay) close();
+  });
+  card.querySelector('#ep-exp-close')?.addEventListener('click', close);
+  card.querySelector('#ep-exp-cancel')?.addEventListener('click', close);
+
+  card.querySelectorAll<HTMLButtonElement>('button[data-fmt]').forEach((btn) => {
+    btn.addEventListener('mouseenter', () => {
+      btn.style.borderColor = '#0B4EA2';
+      btn.style.backgroundColor = '#EFF6FF';
+    });
+    btn.addEventListener('mouseleave', () => {
+      btn.style.borderColor = '#CBD5E1';
+      btn.style.backgroundColor = '#F8FAFC';
+    });
+    btn.addEventListener('click', () => {
+      const fmt = btn.getAttribute('data-fmt');
+      close();
+      if (fmt === 'xlsx') exportToXlsx({ ...options, filename: `${cleanBase}.xlsx` });
+      else if (fmt === 'pdf') exportToPdf({ ...options, filename: `${cleanBase}.pdf` });
+      else if (fmt === 'docx') exportToDocx({ ...options, filename: `${cleanBase}.docx` });
+      else exportToCsvDirect({ ...options, filename: `${cleanBase}.csv` });
+    });
+  });
+}
+
+// ==============================================================================
+// 1. CSV EXPORT ENGINE (RFC 4180 Compliant + Multi-Format Dialog Support)
 // ==============================================================================
 export function exportToCsv(options: TableExportOptions): void {
+  if (!options.skipFormatPicker) {
+    openExportDialog(options);
+    return;
+  }
+  exportToCsvDirect(options);
+}
+
+export function exportToCsvDirect(options: TableExportOptions): void {
   const { filename, title, subtitle, metadata, headers, rows, totals, footerNotes } = options;
 
   const lines: string[] = [];
@@ -92,6 +187,168 @@ export function exportToCsv(options: TableExportOptions): void {
   const csvContent = '\uFEFF' + lines.join('\r\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   triggerBrowserDownload(blob, filename.endsWith('.csv') ? filename : `${filename}.csv`);
+}
+
+// ==============================================================================
+// 1.5 OPENXML XLSX EXPORT ENGINE (Standard Compliant Microsoft Excel Spreadsheet)
+// Opens in Microsoft Excel, Google Sheets, LibreOffice Calc
+// ==============================================================================
+export function exportToXlsx(options: TableExportOptions): void {
+  const { filename, title, subtitle, metadata, headers, rows, totals, footerNotes } = options;
+
+  function esc(s: any): string {
+    return String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function getColLetter(colIdx: number): string {
+    let letter = '';
+    let temp = colIdx;
+    while (temp >= 0) {
+      letter = String.fromCharCode((temp % 26) + 65) + letter;
+      temp = Math.floor(temp / 26) - 1;
+    }
+    return letter;
+  }
+
+  let rowNum = 1;
+  const sheetRows: string[] = [];
+
+  // Title
+  sheetRows.push(`<row r="${rowNum}"><c r="A${rowNum}" t="inlineStr"><is><t>${esc(title)}</t></is></c></row>`);
+  rowNum++;
+
+  // Subtitle
+  if (subtitle) {
+    sheetRows.push(`<row r="${rowNum}"><c r="A${rowNum}" t="inlineStr"><is><t>${esc(subtitle)}</t></is></c></row>`);
+    rowNum++;
+  }
+
+  sheetRows.push(`<row r="${rowNum}"><c r="A${rowNum}" t="inlineStr"><is><t>Generated: ${esc(new Date().toLocaleString('en-US'))}</t></is></c></row>`);
+  rowNum += 2; // Blank line
+
+  // Metadata
+  if (metadata) {
+    for (const [k, v] of Object.entries(metadata)) {
+      sheetRows.push(`<row r="${rowNum}"><c r="A${rowNum}" t="inlineStr"><is><t>${esc(k)}:</t></is></c><c r="B${rowNum}" t="inlineStr"><is><t>${esc(v)}</t></is></c></row>`);
+      rowNum++;
+    }
+    rowNum++; // Blank line
+  }
+
+  // Header row (with blue background style index 1)
+  const headerCells = headers.map((h, i) => {
+    const col = getColLetter(i);
+    return `<c r="${col}${rowNum}" t="inlineStr" s="1"><is><t>${esc(h)}</t></is></c>`;
+  }).join('');
+  sheetRows.push(`<row r="${rowNum}">${headerCells}</row>`);
+  rowNum++;
+
+  // Data rows
+  for (const r of rows) {
+    const cells = r.map((cell, i) => {
+      const col = getColLetter(i);
+      if (cell === null || cell === undefined || cell === '') {
+        return `<c r="${col}${rowNum}"/>`;
+      }
+      if (typeof cell === 'number' && !isNaN(cell)) {
+        return `<c r="${col}${rowNum}" t="n"><v>${cell}</v></c>`;
+      }
+      return `<c r="${col}${rowNum}" t="inlineStr"><is><t>${esc(cell)}</t></is></c>`;
+    }).join('');
+    sheetRows.push(`<row r="${rowNum}">${cells}</row>`);
+    rowNum++;
+  }
+
+  // Totals
+  if (totals) {
+    rowNum++;
+    for (const [k, v] of normalizeTotals(totals)) {
+      sheetRows.push(`<row r="${rowNum}"><c r="A${rowNum}" t="inlineStr"><is><t>${esc(k)}:</t></is></c><c r="B${rowNum}" t="inlineStr"><is><t>${esc(v)}</t></is></c></row>`);
+      rowNum++;
+    }
+  }
+
+  // Footer notes
+  if (footerNotes && footerNotes.length > 0) {
+    rowNum++;
+    for (const note of footerNotes) {
+      sheetRows.push(`<row r="${rowNum}"><c r="A${rowNum}" t="inlineStr"><is><t>• ${esc(note)}</t></is></c></row>`);
+      rowNum++;
+    }
+  }
+
+  const sheet1Xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetData>
+    ${sheetRows.join('\n    ')}
+  </sheetData>
+</worksheet>`;
+
+  const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    <sheet name="Sheet1" sheetId="1" r:id="rId1"/>
+  </sheets>
+</workbook>`;
+
+  const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="2">
+    <font><sz val="11"/><name val="Calibri"/></font>
+    <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+  </fonts>
+  <fills count="3">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF0B4EA2"/></patternFill></fill>
+  </fills>
+  <borders count="1">
+    <border><left/><right/><top/><bottom/></border>
+  </borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="2">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+  </cellXfs>
+</styleSheet>`;
+
+  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>`;
+
+  const relsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`;
+
+  const zipBytes = buildMinimalZip([
+    { name: '[Content_Types].xml', content: contentTypesXml },
+    { name: '_rels/.rels', content: relsXml },
+    { name: 'xl/_rels/workbook.xml.rels', content: workbookRelsXml },
+    { name: 'xl/workbook.xml', content: workbookXml },
+    { name: 'xl/worksheets/sheet1.xml', content: sheet1Xml },
+    { name: 'xl/styles.xml', content: stylesXml },
+  ]);
+
+  const blob = new Blob([zipBytes.buffer as ArrayBuffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  triggerBrowserDownload(blob, filename.endsWith('.xlsx') ? filename : `${filename}.xlsx`);
 }
 
 // ==============================================================================
@@ -354,18 +611,39 @@ export function exportToPdf(options: TableExportOptions): void {
 }
 
 // ==============================================================================
-// 4. PERSISTENT IMAGE UPLOADER (Supports Drag/Drop, Base64 & Server Storage)
+// 4. PERSISTENT CLOUDINARY IMAGE & ASSET UPLOADER (Official Backend SDK)
 // ==============================================================================
+export interface UploadedAssetResult {
+  url: string;
+  publicId?: string;
+  thumbnails?: {
+    original: string;
+    thumbnail: string;
+    medium: string;
+    large: string;
+  };
+  fileName: string;
+  size: number;
+  storage?: string;
+}
+
 export async function uploadImageFile(
-  file: File
-): Promise<{ url: string; fileName: string; size: number }> {
-  // Client-side validations
-  const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'];
-  if (!validTypes.includes(file.type)) {
-    throw new Error('Invalid file format. Please upload JPG, PNG, or WebP images.');
+  file: File,
+  options?: {
+    folder?: string;
+    category?: string;
+    previousPublicId?: string;
+    entityType?: string;
+    entityId?: string;
+    isPrivate?: boolean;
   }
-  if (file.size > 15 * 1024 * 1024) {
-    throw new Error('Image size exceeds 15MB limit.');
+): Promise<UploadedAssetResult> {
+  const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'];
+  if (!validTypes.includes(file.type)) {
+    throw new Error('Invalid file format. Please upload JPG, PNG, WebP, GIF, or SVG images.');
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error('Image size exceeds 10MB limit.');
   }
 
   return new Promise((resolve, reject) => {
@@ -373,38 +651,48 @@ export async function uploadImageFile(
     reader.onload = async () => {
       try {
         const base64 = reader.result as string;
-        // Upload to persistent server storage
-        const res: any = await ApiClient.post('/api/v1/upload/image', {
+        const endpoint = options?.previousPublicId ? '/api/v1/uploads/replace' : '/api/v1/uploads/image';
+        const res: any = await ApiClient.post(endpoint, {
           dataUrl: base64,
           fileName: file.name,
+          folder: options?.folder,
+          category: options?.category,
+          previousPublicId: options?.previousPublicId,
+          entityType: options?.entityType,
+          entityId: options?.entityId,
+          isPrivate: options?.isPrivate,
         });
 
-        if (res?.data?.url || res?.url) {
-          resolve({
-            url: res.data?.url || res.url,
-            fileName: res.data?.fileName || file.name,
-            size: file.size,
-          });
-        } else {
-          // If server upload responded without url, fallback to persistent data url
-          resolve({
-            url: base64,
-            fileName: file.name,
-            size: file.size,
-          });
+        const url = res?.data?.secureUrl || res?.data?.url || res?.url;
+        if (!url) {
+          throw new Error(res?.message || 'Image upload failed: server did not return a Cloudinary URL.');
         }
-      } catch (err: any) {
-        // Fallback to data URL so user work is never lost if network drops
+
         resolve({
-          url: reader.result as string,
-          fileName: file.name,
-          size: file.size,
+          url,
+          publicId: res?.data?.publicId || res?.publicId,
+          thumbnails: res?.data?.thumbnails,
+          fileName: res?.data?.fileName || res?.fileName || file.name,
+          size: Number(res?.data?.size) || file.size,
+          storage: res?.data?.storage || 'cloudinary',
         });
+      } catch (err: any) {
+        reject(new Error(err?.message || 'Failed to upload image to Cloudinary storage.'));
       }
     };
     reader.onerror = () => reject(new Error('Failed to read image file'));
     reader.readAsDataURL(file);
   });
+}
+
+export async function deleteUploadedAsset(publicId: string): Promise<boolean> {
+  if (!publicId) return false;
+  try {
+    const res: any = await ApiClient.post('/api/v1/uploads/delete', { publicId });
+    return Boolean(res?.data?.deleted ?? res?.success);
+  } catch {
+    return false;
+  }
 }
 
 // Helper: Escape HTML

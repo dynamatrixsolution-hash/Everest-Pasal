@@ -13,6 +13,7 @@
 import React, { useState, useEffect } from 'react';
 import { ApiClient } from '../../api/client';
 import { Skeleton, SkeletonStatCards, SkeletonTable } from '../../components/Common/Skeleton.js';
+import { openExportDialog } from '../../utils/documentExport.js';
 
 export type InquiryStatus = 'Open' | 'Awaiting Reply' | 'In Progress' | 'Resolved' | 'Closed';
 export type InquiryPriority = 'Low' | 'Medium' | 'High' | 'Urgent';
@@ -730,7 +731,24 @@ export const VendorInquiriesPage: React.FC = () => {
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <button
-                onClick={() => showToast('Exporting inquiries CSV...')}
+                onClick={() =>
+                  openExportDialog({
+                    filename: `Vendor_Customer_Inquiries_${new Date().toISOString().slice(0, 10)}`,
+                    title: 'Everest Pasal - Customer Inquiries & Support Tickets',
+                    headers: ['Ticket ID', 'Customer', 'Email', 'Related Order', 'Category', 'Priority', 'Status', 'Assigned To', 'Last Updated'],
+                    rows: filteredInquiries.map((inq) => [
+                      inq.ticketId,
+                      inq.customerName,
+                      inq.customerEmail,
+                      inq.relatedOrderId,
+                      inq.category,
+                      inq.priority,
+                      inq.status,
+                      inq.assignedTo,
+                      inq.lastUpdated,
+                    ]),
+                  })
+                }
                 style={{
                   backgroundColor: '#FFFFFF',
                   color: '#0F172A',

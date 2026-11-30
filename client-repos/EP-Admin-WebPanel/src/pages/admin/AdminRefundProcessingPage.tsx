@@ -11,8 +11,10 @@ import {
   ChevronLeft,
   ChevronRight,
   RefreshCw,
+  Download,
 } from 'lucide-react';
 import { ApiClient } from '../../api/client.js';
+import { openExportDialog } from '../../utils/documentExport.js';
 
 interface PayoutJob {
   payoutId: string;
@@ -162,9 +164,10 @@ export const AdminRefundProcessingPage: React.FC = () => {
 
   const fetchProcessingJobs = async () => {
     try {
-      const res: any = await ApiClient.get('/admin/returns/processing');
-      if (res && res.data && res.data.jobs && res.data.jobs.length > 0) {
-        setJobs(res.data.jobs);
+      const res: any = await ApiClient.get('/api/v1/admin/returns/processing');
+      const rawJobs = res?.jobs || res?.data?.jobs;
+      if (Array.isArray(rawJobs) && rawJobs.length > 0) {
+        setJobs(rawJobs);
       }
     } catch (err) {
       console.error('Failed to load payout processing jobs:', err);
@@ -196,7 +199,7 @@ export const AdminRefundProcessingPage: React.FC = () => {
     if (!selectedJob) return;
     setIsReconciling(true);
     try {
-      await ApiClient.post(`/admin/returns/processing/${selectedJob.payoutId}/reconcile`, {
+      await ApiClient.post(`/api/v1/admin/returns/processing/${selectedJob.payoutId}/reconcile`, {
         state: 'Processing',
         note: 'Reconciled with gateway zero-debit verification. Payout cleared for retry.',
       });
@@ -311,13 +314,51 @@ export const AdminRefundProcessingPage: React.FC = () => {
   return (
     <div style={{ padding: '24px 28px', backgroundColor: '#F8FAFC', minHeight: '100vh', fontFamily: "'Poppins', sans-serif" }}>
       {/* 1. Header Area matching media_1795254092885_d0756584.jpg */}
-      <div style={{ marginBottom: '20px' }}>
-        <h1 style={{ fontSize: '22px', fontWeight: 700, color: '#0F172A', margin: 0, letterSpacing: '-0.3px' }}>
-          Refund Processing
-        </h1>
-        <p style={{ fontSize: '13px', color: '#64748B', margin: '4px 0 0 0' }}>
-          Track automated payout submissions, monitor gateway status, and resolve exceptions before confirmation.
-        </p>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
+        <div>
+          <h1 style={{ fontSize: '22px', fontWeight: 700, color: '#0F172A', margin: 0, letterSpacing: '-0.3px' }}>
+            Refund Processing
+          </h1>
+          <p style={{ fontSize: '13px', color: '#64748B', margin: '4px 0 0 0' }}>
+            Track automated payout submissions, monitor gateway status, and resolve exceptions before confirmation.
+          </p>
+        </div>
+        <button
+          onClick={() =>
+            openExportDialog({
+              filename: `Everest_Pasal_Refund_Processing_${new Date().toISOString().slice(0, 10)}`,
+              title: 'Everest Pasal - Refund Payout Processing Queue',
+              subtitle: 'System Admin Control Center • Returns & Refunds',
+              headers: ['Payout ID', 'Return ID', 'Order ID', 'Customer', 'Method', 'Amount (NPR)', 'State', 'Submitted Date'],
+              rows: filteredJobs.map((j) => [
+                j.payoutId,
+                j.returnId,
+                j.orderId,
+                j.customer,
+                j.method,
+                j.amount,
+                j.currentState,
+                j.submittedDate,
+              ]),
+            })
+          }
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '7px',
+            backgroundColor: '#FFFFFF',
+            border: '1px solid #E2E8F0',
+            borderRadius: '8px',
+            padding: '9px 16px',
+            fontSize: '12.5px',
+            fontWeight: 600,
+            color: '#0F172A',
+            cursor: 'pointer',
+          }}
+        >
+          <Download size={14} color="#0F172A" />
+          <span>Export</span>
+        </button>
       </div>
 
       {successNote && (

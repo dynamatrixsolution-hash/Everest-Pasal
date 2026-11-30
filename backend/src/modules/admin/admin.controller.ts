@@ -970,3 +970,606 @@ export async function reviewAgentPayoutHandler(req: Request, res: Response): Pro
     sendError(res, 'REVIEW_PAYOUT_FAILED', err.message, 400);
   }
 }
+
+// ==============================================================================
+// Finance & Settlements Suite Handlers
+// ==============================================================================
+
+export async function getFinanceDashboardHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getFinanceDashboard(req.query);
+    sendSuccess(res, data, 'Finance dashboard retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_FINANCE_DASHBOARD_FAILED', err.message, 500);
+  }
+}
+
+export async function actOnFinanceSettlementHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.actOnFinanceSettlement(String(req.params.id), req.body);
+    sendSuccess(res, data, 'Finance settlement action recorded', 200);
+  } catch (err: any) {
+    sendError(res, 'FINANCE_SETTLEMENT_ACTION_FAILED', err.message, 400);
+  }
+}
+
+export async function getAgentSettlementsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getAgentSettlements(req.query);
+    sendSuccess(res, data, 'Agent settlements retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_AGENT_SETTLEMENTS_FAILED', err.message, 500);
+  }
+}
+
+export async function createAgentPayoutRequestHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.createAgentPayoutRequest(req.body);
+    sendSuccess(res, data, 'Agent payout request saved', 201);
+  } catch (err: any) {
+    sendError(res, 'CREATE_AGENT_PAYOUT_REQUEST_FAILED', err.message, 400);
+  }
+}
+
+export async function getCommissionRulesHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getCommissionRules(req.query);
+    sendSuccess(res, data, 'Commission rules retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_COMMISSION_RULES_FAILED', err.message, 500);
+  }
+}
+
+export async function createCommissionRuleHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.saveCommissionRule(req.body);
+    sendSuccess(res, data, 'Commission rule created', 201);
+  } catch (err: any) {
+    sendError(res, 'CREATE_COMMISSION_RULE_FAILED', err.message, 400);
+  }
+}
+
+export async function updateCommissionRuleHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.saveCommissionRule(req.body, String(req.params.code));
+    sendSuccess(res, data, 'Commission rule updated', 200);
+  } catch (err: any) {
+    sendError(res, 'UPDATE_COMMISSION_RULE_FAILED', err.message, 400);
+  }
+}
+
+export async function getFinancialReportsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getFinancialReports(req.query);
+    sendSuccess(res, data, 'Financial reports retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_FINANCIAL_REPORTS_FAILED', err.message, 500);
+  }
+}
+
+export async function generateFinancialReportHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const generatedBy = (req as any).user?.fullName || req.body?.generatedBy || 'Rajesh Sharma';
+    const data = await adminService.generateFinancialReport({ ...req.body, generatedBy });
+    sendSuccess(res, data, 'Financial report generated', 201);
+  } catch (err: any) {
+    sendError(res, 'GENERATE_FINANCIAL_REPORT_FAILED', err.message, 400);
+  }
+}
+
+export async function getVendorSettlementsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getVendorSettlements(req.query);
+    sendSuccess(res, data, 'Vendor settlements retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_VENDOR_SETTLEMENTS_FAILED', err.message, 500);
+  }
+}
+
+export async function actOnVendorSettlementHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.actOnVendorSettlement(req.body);
+    sendSuccess(res, data, 'Vendor settlement updated', 200);
+  } catch (err: any) {
+    sendError(res, 'ACT_VENDOR_SETTLEMENT_FAILED', err.message, 400);
+  }
+}
+
+export async function getInfluencerSettlementsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getInfluencerSettlements(req.query);
+    sendSuccess(res, data, 'Influencer settlements retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_INFLUENCER_SETTLEMENTS_FAILED', err.message, 500);
+  }
+}
+
+export async function actOnInfluencerSettlementHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.actOnInfluencerSettlement(req.body);
+    sendSuccess(res, data, 'Influencer settlement updated', 200);
+  } catch (err: any) {
+    sendError(res, 'ACT_INFLUENCER_SETTLEMENT_FAILED', err.message, 400);
+  }
+}
+
+export async function getPayoutRequestsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getPayoutRequests(req.query);
+    sendSuccess(res, data, 'Payout requests retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_PAYOUT_REQUESTS_FAILED', err.message, 500);
+  }
+}
+
+export async function savePayoutRequestHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.savePayoutRequest(req.body);
+    sendSuccess(res, data, 'Payout request saved', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_PAYOUT_REQUEST_FAILED', err.message, 400);
+  }
+}
+
+export async function getPayoutApprovalsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getPayoutApprovals(req.query);
+    sendSuccess(res, data, 'Payout approvals retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_PAYOUT_APPROVALS_FAILED', err.message, 500);
+  }
+}
+
+export async function actOnPayoutApprovalHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.actOnPayoutApproval(req.body);
+    sendSuccess(res, data, 'Payout approval decision recorded', 200);
+  } catch (err: any) {
+    sendError(res, 'ACT_PAYOUT_APPROVAL_FAILED', err.message, 400);
+  }
+}
+
+export async function getSettlementHistoryHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getSettlementHistory(req.query);
+    sendSuccess(res, data, 'Settlement history retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_SETTLEMENT_HISTORY_FAILED', err.message, 500);
+  }
+}
+
+export async function getPromotionsRegisterHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getPromotionsRegister(req.query);
+    sendSuccess(res, data, 'Promotions register retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_PROMOTIONS_FAILED', err.message, 500);
+  }
+}
+
+export async function savePromotionActivityHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.savePromotionActivity(req.body);
+    sendSuccess(res, data, 'Promotion activity saved', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_PROMOTION_FAILED', err.message, 400);
+  }
+}
+
+export async function getCouponsRegisterHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getCouponsRegister(req.query);
+    sendSuccess(res, data, 'Coupons retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_COUPONS_FAILED', err.message, 500);
+  }
+}
+
+export async function saveCouponCodeHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.saveCouponCode(req.body);
+    sendSuccess(res, data, 'Coupon saved', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_COUPON_FAILED', err.message, 400);
+  }
+}
+
+export async function getDiscountRulesHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getDiscountRules(req.query);
+    sendSuccess(res, data, 'Discount rules retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_DISCOUNT_RULES_FAILED', err.message, 500);
+  }
+}
+
+export async function saveDiscountRuleHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.saveDiscountRule(req.body);
+    sendSuccess(res, data, 'Discount rule saved', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_DISCOUNT_RULE_FAILED', err.message, 400);
+  }
+}
+
+export async function getMarketingCampaignsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getMarketingCampaigns(req.query);
+    sendSuccess(res, data, 'Marketing campaigns retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_MARKETING_CAMPAIGNS_FAILED', err.message, 500);
+  }
+}
+
+export async function saveMarketingCampaignHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.saveMarketingCampaign(req.body);
+    sendSuccess(res, data, 'Marketing campaign saved', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_MARKETING_CAMPAIGN_FAILED', err.message, 400);
+  }
+}
+
+export async function getPromotionalOffersHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getPromotionalOffers(req.query);
+    sendSuccess(res, data, 'Promotional offers retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_PROMOTIONAL_OFFERS_FAILED', err.message, 500);
+  }
+}
+
+export async function savePromotionalOfferHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.savePromotionalOffer(req.body);
+    sendSuccess(res, data, 'Promotional offer saved', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_PROMOTIONAL_OFFER_FAILED', err.message, 400);
+  }
+}
+
+// ==============================================================================
+// Notifications & Communication Suite Handlers
+// ==============================================================================
+
+export async function getNotificationDashboardHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getNotificationDashboard(req.query);
+    sendSuccess(res, data, 'Notification dashboard retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_NOTIFICATION_DASHBOARD_FAILED', err.message, 500);
+  }
+}
+
+export async function actOnNotificationDashboardHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.actOnNotificationDashboard(req.body);
+    sendSuccess(res, data, 'Notification action processed', 200);
+  } catch (err: any) {
+    sendError(res, 'ACT_NOTIFICATION_DASHBOARD_FAILED', err.message, 400);
+  }
+}
+
+export async function getPushNotificationsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getPushNotifications(req.query);
+    sendSuccess(res, data, 'Push notifications retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_PUSH_NOTIFICATIONS_FAILED', err.message, 500);
+  }
+}
+
+export async function savePushNotificationHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.savePushNotification(req.body);
+    sendSuccess(res, data, 'Push notification saved', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_PUSH_NOTIFICATION_FAILED', err.message, 400);
+  }
+}
+
+export async function getEmailTemplatesHandler(_req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getEmailTemplates();
+    sendSuccess(res, data, 'Email templates retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_EMAIL_TEMPLATES_FAILED', err.message, 500);
+  }
+}
+
+export async function saveEmailTemplateHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.saveEmailTemplate(req.body);
+    sendSuccess(res, data, 'Email template saved', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_EMAIL_TEMPLATE_FAILED', err.message, 400);
+  }
+}
+
+export async function getSmsTemplatesHandler(_req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getSmsTemplates();
+    sendSuccess(res, data, 'SMS templates retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_SMS_TEMPLATES_FAILED', err.message, 500);
+  }
+}
+
+export async function saveSmsTemplateHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.saveSmsTemplate(req.body);
+    sendSuccess(res, data, 'SMS template saved', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_SMS_TEMPLATE_FAILED', err.message, 400);
+  }
+}
+
+export async function getWhatsAppTemplatesHandler(_req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getWhatsAppTemplates();
+    sendSuccess(res, data, 'WhatsApp templates retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_WHATSAPP_TEMPLATES_FAILED', err.message, 500);
+  }
+}
+
+export async function saveWhatsAppTemplateHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.saveWhatsAppTemplate(req.body);
+    sendSuccess(res, data, 'WhatsApp template saved', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_WHATSAPP_TEMPLATE_FAILED', err.message, 400);
+  }
+}
+
+export async function getNotificationHistoryHandler(_req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getNotificationHistory();
+    sendSuccess(res, data, 'Notification history retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_NOTIFICATION_HISTORY_FAILED', err.message, 500);
+  }
+}
+
+export async function getDeliveryLogsHandler(_req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getDeliveryLogs();
+    sendSuccess(res, data, 'Delivery logs retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_DELIVERY_LOGS_FAILED', err.message, 500);
+  }
+}
+
+export async function retryDeliveryLogEventHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.retryDeliveryLogEvent(req.body);
+    sendSuccess(res, data, 'Retry queued for delivery event', 200);
+  } catch (err: any) {
+    sendError(res, 'RETRY_DELIVERY_LOG_FAILED', err.message, 400);
+  }
+}
+
+// ==============================================================================
+// SUPPORT MANAGEMENT SUITE HANDLERS
+// ==============================================================================
+
+export async function getSupportDashboardHandler(_req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getSupportDashboard();
+    sendSuccess(res, data, 'Support dashboard retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_SUPPORT_DASHBOARD_FAILED', err.message, 500);
+  }
+}
+
+export async function getCustomerTicketsHandler(_req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getCustomerTickets();
+    sendSuccess(res, data, 'Customer tickets retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_CUSTOMER_TICKETS_FAILED', err.message, 500);
+  }
+}
+
+export async function saveCustomerTicketHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.saveCustomerTicket(req.body);
+    sendSuccess(res, data, 'Customer ticket updated', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_CUSTOMER_TICKET_FAILED', err.message, 400);
+  }
+}
+
+export async function getVendorTicketsHandler(_req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getVendorTickets();
+    sendSuccess(res, data, 'Vendor tickets retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_VENDOR_TICKETS_FAILED', err.message, 500);
+  }
+}
+
+export async function saveVendorTicketHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.saveVendorTicket(req.body);
+    sendSuccess(res, data, 'Vendor ticket updated', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_VENDOR_TICKET_FAILED', err.message, 400);
+  }
+}
+
+export async function getAgentTicketsHandler(_req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getAgentTickets();
+    sendSuccess(res, data, 'Agent tickets retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_AGENT_TICKETS_FAILED', err.message, 500);
+  }
+}
+
+export async function saveAgentTicketHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.saveAgentTicket(req.body);
+    sendSuccess(res, data, 'Agent ticket updated', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_AGENT_TICKET_FAILED', err.message, 400);
+  }
+}
+
+export async function getSupportComplaintsHandler(_req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getSupportComplaints();
+    sendSuccess(res, data, 'Complaints retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_COMPLAINTS_FAILED', err.message, 500);
+  }
+}
+
+export async function saveSupportComplaintHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.saveSupportComplaint(req.body);
+    sendSuccess(res, data, 'Complaint updated', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_COMPLAINT_FAILED', err.message, 400);
+  }
+}
+
+export async function getSupportDisputesHandler(_req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getSupportDisputes();
+    sendSuccess(res, data, 'Disputes retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_DISPUTES_FAILED', err.message, 500);
+  }
+}
+
+export async function saveSupportDisputeHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.saveSupportDispute(req.body);
+    sendSuccess(res, data, 'Dispute updated', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_DISPUTE_FAILED', err.message, 400);
+  }
+}
+
+export async function getSupportEscalationsHandler(_req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getSupportEscalations();
+    sendSuccess(res, data, 'Escalations retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_ESCALATIONS_FAILED', err.message, 500);
+  }
+}
+
+export async function saveSupportEscalationHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.saveSupportEscalation(req.body);
+    sendSuccess(res, data, 'Escalation updated', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_ESCALATION_FAILED', err.message, 400);
+  }
+}
+
+export async function getSupportHistoryHandler(_req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.getSupportHistory();
+    sendSuccess(res, data, 'Support history retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_SUPPORT_HISTORY_FAILED', err.message, 500);
+  }
+}
+
+export async function actOnSupportHistoryHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await adminService.actOnSupportHistory(req.body);
+    sendSuccess(res, data, 'Support history review action recorded', 200);
+  } catch (err: any) {
+    sendError(res, 'ACT_SUPPORT_HISTORY_FAILED', err.message, 400);
+  }
+}
+
+// ==============================================================================
+// REPORTS & ANALYTICS SUITE HANDLER
+// ==============================================================================
+
+export async function getAnalyticsReportSuiteHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const reportKey = String(req.params.reportKey || 'sales');
+    const data = await adminService.getAnalyticsReportSuite(reportKey, req.query);
+    sendSuccess(res, data, 'Analytics report retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_ANALYTICS_REPORT_FAILED', err.message, 500);
+  }
+}
+
+// ==============================================================================
+// USER & ACCESS MANAGEMENT SUITE HANDLERS
+// ==============================================================================
+
+export async function getUserAccessStateHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const section = String(req.params.section || 'admin-users');
+    const data = await adminService.getUserAccessState(section);
+    sendSuccess(res, data, 'User and access state retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_USER_ACCESS_FAILED', err.message, 500);
+  }
+}
+
+export async function saveUserAccessStateHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const section = String(req.params.section || 'admin-users');
+    const data = await adminService.saveUserAccessState(section, req.body);
+    sendSuccess(res, data, 'User and access state updated', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_USER_ACCESS_FAILED', err.message, 400);
+  }
+}
+
+// ==============================================================================
+// SECURITY & AUDIT SUITE HANDLERS
+// ==============================================================================
+
+export async function getSecurityAuditStateHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const section = String(req.params.section || 'audit-logs');
+    const data = await adminService.getSecurityAuditState(section);
+    sendSuccess(res, data, 'Security and audit state retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_SECURITY_AUDIT_FAILED', err.message, 500);
+  }
+}
+
+export async function saveSecurityAuditStateHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const section = String(req.params.section || 'audit-logs');
+    const data = await adminService.saveSecurityAuditState(section, req.body);
+    sendSuccess(res, data, 'Security and audit state updated', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_SECURITY_AUDIT_FAILED', err.message, 400);
+  }
+}
+
+// ==============================================================================
+// SYSTEM OPERATIONS SUITE HANDLERS
+// ==============================================================================
+
+export async function getSystemOpsStateHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const section = String(req.params.section || 'overview');
+    const data = await adminService.getSystemOpsState(section);
+    sendSuccess(res, data, 'System operations state retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'GET_SYSTEM_OPS_FAILED', err.message, 500);
+  }
+}
+
+export async function saveSystemOpsStateHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const section = String(req.params.section || 'overview');
+    const data = await adminService.saveSystemOpsState(section, req.body);
+    sendSuccess(res, data, 'System operations state updated', 200);
+  } catch (err: any) {
+    sendError(res, 'SAVE_SYSTEM_OPS_FAILED', err.message, 400);
+  }
+}

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { ApiClient } from '../../api/client.js';
 import { exportToCsv } from '../../utils/documentExport.js';
+import { ImageUploadInput } from '../../components/Common/ImageUploadInput.js';
 
 interface BrandItem {
   id: string;
@@ -171,7 +172,7 @@ export const AdminBrandsPage: React.FC = () => {
   const fetchBrands = async () => {
     try {
       setLoading(true);
-      const res = await ApiClient.get<any>('/admin/catalog/brands');
+      const res = await ApiClient.get<any>('/api/v1/admin/catalog/brands');
       if (res && res.brands && res.brands.length > 0) {
         setBrands(
           res.brands.map((b: any) => ({
@@ -241,7 +242,7 @@ export const AdminBrandsPage: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      const res = await ApiClient.post<any>('/admin/catalog/brands', addForm);
+      const res = await ApiClient.post<any>('/api/v1/admin/catalog/brands', addForm);
       const newBrand: BrandItem = {
         id: res?.id || `BRN-${String(brands.length + 1).padStart(3, '0')}`,
         name: addForm.name,
@@ -294,7 +295,7 @@ export const AdminBrandsPage: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      await ApiClient.put(`/admin/catalog/brands/${editingBrand.id}`, editingBrand);
+      await ApiClient.put(`/api/v1/admin/catalog/brands/${editingBrand.id}`, editingBrand);
       setBrands((prev) =>
         prev.map((b) => (b.id === editingBrand.id ? { ...editingBrand, updated: 'Just now' } : b))
       );
@@ -317,7 +318,7 @@ export const AdminBrandsPage: React.FC = () => {
     setIsSubmitting(true);
     try {
       const nextStatus = action === 'APPROVE' ? 'Active' : 'Draft';
-      await ApiClient.put(`/admin/catalog/brands/${reviewingBrand.id}`, {
+      await ApiClient.put(`/api/v1/admin/catalog/brands/${reviewingBrand.id}`, {
         status: nextStatus,
       });
 
@@ -1187,27 +1188,14 @@ export const AdminBrandsPage: React.FC = () => {
                 </div>
               </div>
 
-              <div style={{ marginBottom: '20px' }}>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#0F172A', marginBottom: '6px' }}>
-                  Brand Logo URL
-                </label>
-                <input
-                  type="url"
-                  placeholder="https://images.unsplash.com/..."
-                  value={addForm.image}
-                  onChange={(e) => setAddForm({ ...addForm, image: e.target.value })}
-                  style={{
-                    width: '100%',
-                    padding: '9px 12px',
-                    borderRadius: '8px',
-                    border: '1px solid #CBD5E1',
-                    fontSize: '13px',
-                    boxSizing: 'border-box',
-                    outline: 'none',
-                    fontFamily: "'Poppins', sans-serif",
-                  }}
-                />
-              </div>
+              <ImageUploadInput
+                label="Brand Logo"
+                category="brands"
+                value={addForm.image}
+                onChange={(url) => setAddForm({ ...addForm, image: url })}
+                helperText="Upload official brand logo or emblem (PNG, JPG, SVG, WebP up to 15MB)"
+                placeholder="https://images.unsplash.com/..."
+              />
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
                 <button

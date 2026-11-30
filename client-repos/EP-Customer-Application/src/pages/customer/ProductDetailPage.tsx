@@ -72,78 +72,57 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
         const res = await ApiClient.get<any>(`/api/v1/products/${productId}`).catch(() => null);
         const p = res?.product || res?.data || res;
         if (p && p.name) {
+          const priceVal = Number(p.price || p.variants?.[0]?.sale_price || p.variants?.[0]?.list_price || 0);
+          const compareVal = p.compareAtPrice && Number(p.compareAtPrice) > priceVal
+            ? Number(p.compareAtPrice)
+            : (p.variants?.[0]?.list_price && Number(p.variants[0].list_price) > priceVal ? Number(p.variants[0].list_price) : undefined);
+          const discPct = compareVal && priceVal > 0 ? Math.round(((compareVal - priceVal) / compareVal) * 100) : undefined;
+          const mappedOffers: Offer[] = Array.isArray(p.variants) && p.variants.length > 0
+            ? p.variants.map((v: any) => ({
+                id: v.listing_variant_id || v.id || p.id || productId,
+                sku: v.seller_sku || v.variant_code || p.code || productId,
+                title: v.variant_name || p.name,
+                price: Number(v.sale_price || v.list_price || priceVal),
+                compareAtPrice: v.list_price && Number(v.list_price) > Number(v.sale_price || 0) ? Number(v.list_price) : compareVal,
+                currency: 'NPR',
+                status: v.active === false ? 'INACTIVE' : 'ACTIVE',
+                stockQuantity: Number(v.stockQuantity ?? 50),
+              }))
+            : [
+                {
+                  id: p.id || productId,
+                  sku: p.code || 'EP-2026-001',
+                  title: p.name,
+                  price: priceVal,
+                  compareAtPrice: compareVal,
+                  currency: 'NPR',
+                  status: 'ACTIVE',
+                  stockQuantity: 50,
+                },
+              ];
+
+          const rawMedia: Array<{ url: string; altText?: string }> = Array.isArray(p.media) && p.media.length > 0
+            ? p.media.map((m: any) => ({ url: m.url || m.media_url, altText: m.altText || p.name })).filter((m: any) => Boolean(m.url))
+            : (p.imageUrl ? [{ url: p.imageUrl, altText: p.name }] : []);
+
           setProduct({
             id: p.id || productId,
-            name: p.name || 'Smart Fitness Brand',
-            brand: p.brand || 'Everest Pasal',
-            category: p.category || 'Sports & Fitness',
-            sku: p.code || p.sku || 'EP-2026-001',
+            name: p.name,
+            brand: p.seller || p.brand || 'Everest Direct',
+            category: p.category || 'General',
+            sku: p.code || p.sku || p.id,
             description: p.description || '',
-            rating: p.rating || 5,
-            reviewCount: p.reviewCount || 88,
-            discountPercentage: 40,
-            offers: [
-              {
-                id: p.id || productId,
-                sku: p.code || 'EP-2026-001',
-                title: p.name,
-                price: Number(p.price || 9000),
-                compareAtPrice: Math.round(Number(p.price || 9000) * 1.4),
-                currency: 'NPR',
-                status: 'ACTIVE',
-                stockQuantity: 50,
-              },
-            ],
-            media: p.imageUrl ? [{ url: p.imageUrl }] : undefined,
+            rating: p.rating || 4.8,
+            reviewCount: p.reviewCount || 0,
+            discountPercentage: discPct,
+            offers: mappedOffers,
+            media: rawMedia.length > 0 ? rawMedia : undefined,
           });
         } else {
-          // Default mockup data matching image exactly
-          setProduct({
-            id: productId,
-            name: 'Smart Fitness Brand',
-            brand: 'Everest Pasal',
-            category: 'Sports & Fitness',
-            sku: 'EP-2026-001',
-            rating: 5,
-            reviewCount: 88,
-            discountPercentage: 40,
-            offers: [
-              {
-                id: productId,
-                sku: 'EP-2026-001',
-                title: 'Smart Fitness Brand',
-                price: 9000,
-                compareAtPrice: 15000,
-                currency: 'NPR',
-                status: 'ACTIVE',
-                stockQuantity: 50,
-              },
-            ],
-          });
+          setProduct(null);
         }
       } catch {
-        setProduct({
-          id: productId,
-          name: 'Smart Fitness Brand',
-          brand: 'Everest Pasal',
-          category: 'Sports & Fitness',
-          sku: 'EP-2026-001',
-          rating: 5,
-          reviewCount: 88,
-          discountPercentage: 40,
-          offers: [
-            {
-              id: productId,
-              sku: 'EP-2026-001',
-              title: 'Smart Fitness Brand',
-              price: 9000,
-              compareAtPrice: 15000,
-              currency: 'NPR',
-              status: 'ACTIVE',
-              stockQuantity: 50,
-            },
-          ],
-        });
+        setProduct(null);
       } finally {
         setLoading(false);
       }
@@ -151,7 +130,7 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
     fetchProduct();
   }, [productId]);
 
-  if (loading || !product) {
+  if (loading) {
     return (
       <div style={{ backgroundColor: '#FAF3E9', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748B' }}>
         <div>Loading product details...</div>
@@ -159,16 +138,45 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
     );
   }
 
+  if (!product) {
+    return (
+      <div style={{ backgroundColor: '#FAF3E9', minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '40px 20px', textAlign: 'center', color: '#475569' }}>
+        <h1 style={{ fontFamily: 'var(--font-secondary)', fontSize: '26px', fontWeight: 700, color: '#111827', marginBottom: '8px' }}>
+          Product Not Found
+        </h1>
+        <p style={{ fontSize: '14px', marginBottom: '20px' }}>
+          This product is unavailable or has not been published by a vendor or admin yet.
+        </p>
+        <button
+          type="button"
+          onClick={() => navigate('/products')}
+          style={{
+            backgroundColor: '#0B4EA2',
+            color: '#FFFFFF',
+            border: 'none',
+            borderRadius: '8px',
+            padding: '10px 22px',
+            fontSize: '13.5px',
+            fontWeight: 700,
+            cursor: 'pointer',
+          }}
+        >
+          Browse Catalog
+        </button>
+      </div>
+    );
+  }
+
   const currentOffer = product.offers?.[0] || {
     id: product.id,
-    sku: 'EP-2026-001',
-    price: 9000,
-    compareAtPrice: 15000,
+    sku: product.sku || product.id,
+    price: 0,
+    compareAtPrice: undefined,
   };
 
-  const currentPrice = Number(currentOffer.price || 9000);
-  const comparePrice = Number(currentOffer.compareAtPrice || 15000);
-  const discountPercent = product.discountPercentage || 40;
+  const currentPrice = Number(currentOffer.price || 0);
+  const comparePrice = currentOffer.compareAtPrice ? Number(currentOffer.compareAtPrice) : 0;
+  const discountPercent = product.discountPercentage || 0;
 
   const galleryImages =
     product.media && product.media.length > 0
@@ -392,26 +400,30 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
               </span>
             </div>
 
-            {/* Price Row: Rs 9,000 + Rs 1,500 + 40% OFF badge */}
+            {/* Price Row */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
               <span style={{ fontSize: '22px', fontWeight: 700, color: '#111827' }}>
                 Rs {currentPrice.toLocaleString()}
               </span>
-              <span style={{ fontSize: '12px', color: '#94A3B8', textDecoration: 'line-through' }}>
-                Rs {comparePrice.toLocaleString()}
-              </span>
-              <span
-                style={{
-                  backgroundColor: '#E12B38',
-                  color: '#FFFFFF',
-                  fontSize: '9.5px',
-                  fontWeight: 700,
-                  padding: '2px 6px',
-                  borderRadius: '3px',
-                }}
-              >
-                {discountPercent}% OFF
-              </span>
+              {comparePrice > currentPrice && (
+                <span style={{ fontSize: '12px', color: '#94A3B8', textDecoration: 'line-through' }}>
+                  Rs {comparePrice.toLocaleString()}
+                </span>
+              )}
+              {discountPercent > 0 && (
+                <span
+                  style={{
+                    backgroundColor: '#E12B38',
+                    color: '#FFFFFF',
+                    fontSize: '9.5px',
+                    fontWeight: 700,
+                    padding: '2px 6px',
+                    borderRadius: '3px',
+                  }}
+                >
+                  {discountPercent}% OFF
+                </span>
+              )}
             </div>
 
             {/* Choose Variant: Small / Medium / Large */}

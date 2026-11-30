@@ -169,7 +169,7 @@ export const AdminStockAvailabilityPage: React.FC = () => {
   const fetchAvailability = async () => {
     try {
       setLoading(true);
-      const res = await ApiClient.get<any>('/admin/inventory/availability');
+      const res = await ApiClient.get<any>('/api/v1/admin/inventory/availability');
       if (res && res.items && res.items.length > 0) {
         setItems(
           res.items.map((i: any) => ({

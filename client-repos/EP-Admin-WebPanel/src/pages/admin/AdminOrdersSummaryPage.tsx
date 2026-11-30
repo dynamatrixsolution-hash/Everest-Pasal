@@ -6,7 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { ApiClient } from '../../api/client.js';
 import { useRouter } from '../../router/index.js';
-import { exportToPdf, exportToCsv, exportToDocx } from '../../utils/documentExport.js';
+import { openExportDialog } from '../../utils/documentExport.js';
 import {
   Download,
   ChevronDown,
@@ -52,10 +52,10 @@ export const AdminOrdersSummaryPage: React.FC = () => {
     fetchOrdersSummary();
   }, [timeframe, periodTab, statusFilter, searchQuery]);
 
-  const handleExport = (format: 'pdf' | 'csv' | 'docx' = 'pdf') => {
+  const handleExport = () => {
     const filename = `Everest_Pasal_Orders_Summary_${Date.now()}`;
     const headers = ['Order ID', 'Customer', 'Vendor', 'Amount', 'Payment Status', 'Fulfillment Status'];
-    const rows = (data?.recentOrders || []).map((o: any) => [
+    const rows = orders.map((o: any) => [
       o.id,
       o.customer,
       o.vendor,
@@ -64,32 +64,13 @@ export const AdminOrdersSummaryPage: React.FC = () => {
       o.fulfillment,
     ]);
 
-    if (format === 'csv') {
-      exportToCsv({
-        filename: `${filename}.csv`,
-        title: 'Everest Pasal - Platform Orders Summary',
-        subtitle: `Filter: ${statusFilter} • Generated ${new Date().toLocaleDateString()}`,
-        headers,
-        rows,
-      });
-    } else if (format === 'docx') {
-      exportToDocx({
-        filename: `${filename}.docx`,
-        title: 'Everest Pasal - Platform Orders Summary',
-        subtitle: `Filter: ${statusFilter} • Generated ${new Date().toLocaleDateString()}`,
-        headers,
-        rows,
-      });
-    } else {
-      exportToPdf({
-        filename: `${filename}.pdf`,
-        title: 'Everest Pasal - Platform Orders Summary',
-        subtitle: `Filter: ${statusFilter} • Generated ${new Date().toLocaleDateString()}`,
-        headers,
-        rows,
-      });
-    }
-    showToast(`Orders summary exported (${format.toUpperCase()})`);
+    openExportDialog({
+      filename,
+      title: 'Everest Pasal - Platform Orders Summary',
+      subtitle: `Filter: ${statusFilter} • Generated ${new Date().toLocaleDateString()}`,
+      headers,
+      rows,
+    });
   };
 
   const kpis = data?.kpis || {
@@ -219,7 +200,7 @@ export const AdminOrdersSummaryPage: React.FC = () => {
 
           {/* Export Report Red Button */}
           <button
-            onClick={() => handleExport('pdf')}
+            onClick={() => handleExport()}
             style={{
               backgroundColor: '#E63946',
               color: '#FFFFFF',

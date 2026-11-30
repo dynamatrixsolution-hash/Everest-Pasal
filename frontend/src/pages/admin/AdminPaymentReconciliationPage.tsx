@@ -15,8 +15,10 @@ import {
   RefreshCw,
   FileCheck,
   ArrowRight,
+  Download,
 } from 'lucide-react';
 import { ApiClient } from '../../api/client.js';
+import { openExportDialog } from '../../utils/documentExport.js';
 
 interface ReconciliationRecord {
   paymentId: string;
@@ -177,10 +179,25 @@ export const AdminPaymentReconciliationPage: React.FC = () => {
     try {
       setLoading(true);
       const res = await ApiClient.get<any>('/api/v1/admin/payments/reconciliation');
-      if (res && res.records && Array.isArray(res.records)) {
-        setRecords(res.records);
+      const rawList = res?.records || res?.reconciliations || res?.data?.records || res?.data?.reconciliations;
+      if (Array.isArray(rawList) && rawList.length > 0) {
+        const normalized: ReconciliationRecord[] = rawList.map((r: any) => ({
+          paymentId: r.paymentId || r.id || 'PAY-1001',
+          customerName: r.customerName || r.customer || 'Customer',
+          customerLocation: r.customerLocation || r.location || 'Kathmandu',
+          vendor: r.vendor || 'Everest Pasal',
+          channel: r.channel === 'App' ? 'App' : 'Web',
+          amount: Number(r.amount) || Number(String(r.amountFormatted || '0').replace(/[^0-9.]/g, '')) || 0,
+          amountFormatted: r.amountFormatted || `NPR ${Number(r.amount || 0).toLocaleString()}`,
+          method: r.method || 'Card',
+          orderReference: r.orderReference || r.orderRef || 'ORD-1001',
+          status: r.status || 'Paid',
+          recordedOn: r.recordedOn || r.date || 'Today',
+          reconciliationStatus: r.reconciliationStatus || r.reconciled || 'Awaiting Statement',
+        }));
+        setRecords(normalized);
         if (res.metrics) {
-          setMetrics(res.metrics);
+          setMetrics((prev) => ({ ...prev, ...res.metrics }));
         }
       } else {
         setRecords(initialSeedRecords);
@@ -346,7 +363,47 @@ export const AdminPaymentReconciliationPage: React.FC = () => {
             Reconcile recorded payment records against bank or gateway statements. Import statements, compare records, and resolve variances before settlement.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '12px' }}>
+        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+          <button
+            onClick={() =>
+              openExportDialog({
+                filename: `Everest_Pasal_Payment_Reconciliation_${new Date().toISOString().slice(0, 10)}`,
+                title: 'Everest Pasal - Payment Reconciliation Register',
+                subtitle: 'System Admin Control Center • Payment Management',
+                headers: ['Payment ID', 'Customer', 'Location', 'Vendor', 'Channel', 'Amount', 'Method', 'Order Ref', 'Collection Status', 'Reconciliation Status', 'Recorded On'],
+                rows: filteredRecords.map((r) => [
+                  r.paymentId,
+                  r.customerName,
+                  r.customerLocation,
+                  r.vendor,
+                  r.channel,
+                  r.amountFormatted,
+                  r.method,
+                  r.orderReference,
+                  r.status,
+                  r.reconciliationStatus,
+                  r.recordedOn,
+                ]),
+              })
+            }
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '9px 16px',
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #E2E8F0',
+              borderRadius: '8px',
+              color: '#0F172A',
+              fontSize: '13px',
+              fontWeight: 500,
+              cursor: 'pointer',
+            }}
+          >
+            <Download size={15} color="#64748B" />
+            <span>Export</span>
+          </button>
+
           <button
             onClick={() => setImportModalOpen(true)}
             style={{

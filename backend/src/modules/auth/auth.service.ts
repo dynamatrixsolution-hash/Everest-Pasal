@@ -7,12 +7,13 @@ import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { UserRepository, UserRow, UserRoleRow } from '../../repositories/user.repository.js';
+import { CustomerRepository } from '../../repositories/customer.repository.js';
 import { execute, query } from '../../db.js';
 import { RegisterInput, LoginInput, AuthResponse, AuthenticatedUser } from './auth.types.js';
 
+import { JWT_SECRET } from '../../middleware/auth.middleware.js';
 const BCRYPT_SALT_ROUNDS = 10;
 const SESSION_TTL_DAYS = 7;
-const JWT_SECRET = process.env.JWT_SECRET || 'everest-pasal-enterprise-secret-2026';
 
 export class AuthService {
   private userRepo: UserRepository;
@@ -78,7 +79,11 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(input.password, BCRYPT_SALT_ROUNDS);
-    const userType = input.role ? String(input.role).toUpperCase() : 'CUSTOMER';
+    const requestedRole = input.role ? String(input.role).toUpperCase().trim() : 'CUSTOMER';
+    if (!['CUSTOMER', 'VENDOR'].includes(requestedRole)) {
+      throw new Error('Forbidden role for public registration. Only CUSTOMER or VENDOR may self-register.');
+    }
+    const userType = requestedRole;
 
     const user = await this.userRepo.createUser({
       email: input.email?.toLowerCase(),
@@ -86,7 +91,7 @@ export class AuthService {
       display_name: input.fullName || input.email?.split('@')[0] || 'Everest Customer',
       user_type: userType,
       password_hash: passwordHash,
-      role_code: input.role ? String(input.role) : 'CUSTOMER',
+      role_code: requestedRole,
     });
 
     // Create session
@@ -194,12 +199,16 @@ export class AuthService {
 
     await this.logAuthEvent('LOGIN_SUCCESS', user.id, ipAddress);
 
+    const customerRepo = new CustomerRepository(this.companyCode);
+    const prefs = await customerRepo.getPreferences(user.id).catch(() => ({}));
+
     return {
       account: {
         id: user.id,
         email: user.email,
         phone: user.mobile_no,
         fullName: user.display_name,
+        avatarUrl: prefs?.avatarUrl || '',
         status: user.active ? 'ACTIVE' : ('INACTIVE' as any),
         emailVerified: user.email_verified,
         phoneVerified: user.mobile_verified,

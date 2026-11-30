@@ -51,11 +51,22 @@ export class AdminRepository {
 
   async getAllVendors(): Promise<any[]> {
     return await query<any>(
-      `SELECT m.*, u.email as owner_email, u.display_name as owner_name 
+      `SELECT m.*,
+              u.email as owner_email,
+              u.mobile_no as owner_phone,
+              u.display_name as owner_name,
+              s.store_name,
+              count(DISTINCT lv.id)::int as products_count,
+              COALESCE(SUM(so.total_amount), 0)::numeric as total_sales
        FROM ep_merchant.tb_ep_merchant_vendor_merchant_master m
        LEFT JOIN ep_merchant.tb_ep_merchant_vendor_member_map mem ON mem.merchant_id = m.id AND mem.merchant_role = 'OWNER'
        LEFT JOIN ep_identity.tb_ep_identity_user_user_master u ON u.id = mem.user_id
+       LEFT JOIN ep_merchant.tb_ep_merchant_store_store_master s ON s.merchant_id = m.id AND s.active = true
+       LEFT JOIN ep_merchant.tb_ep_merchant_prd_listing_master lm ON lm.merchant_id = m.id AND lm.active = true
+       LEFT JOIN ep_merchant.tb_ep_merchant_prd_listing_variant_master lv ON lv.listing_id = lm.id AND lv.active = true
+       LEFT JOIN ep_commerce.tb_ep_commerce_ord_merchant_order_master so ON so.merchant_id = m.id AND so.active = true
        WHERE m.company_code = $1 AND m.active = true
+       GROUP BY m.id, u.email, u.mobile_no, u.display_name, s.store_name
        ORDER BY m.created_at DESC;`,
       [this.companyCode]
     );
@@ -86,7 +97,7 @@ export class AdminRepository {
       `SELECT c.*, u.email, u.mobile_no, u.display_name, u.last_login_at 
        FROM ep_customer.tb_ep_customer_profile_customer_master c
        JOIN ep_identity.tb_ep_identity_user_user_master u ON u.id = c.user_id
-       WHERE c.company_code = $1 AND c.active = true
+       WHERE c.company_code = $1 AND c.deactivated_at IS NULL
        ORDER BY c.created_at DESC;`,
       [this.companyCode]
     );

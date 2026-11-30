@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { ApiClient } from '../../api/client.js';
 import { exportToCsv } from '../../utils/documentExport.js';
+import { ImageUploadInput } from '../../components/Common/ImageUploadInput.js';
 
 interface CatalogProduct {
   sku: string;
@@ -79,6 +80,7 @@ export const AdminProductsPage: React.FC = () => {
     category: 'Grocery & Staples',
     price: 500,
     stock: 100,
+    image: '',
     approval: 'Published' as 'Published' | 'Draft',
   });
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -286,6 +288,7 @@ export const AdminProductsPage: React.FC = () => {
         price: Number(addForm.price) || 500,
         stock: Number(addForm.stock) || 100,
         approval: addForm.approval,
+        image: addForm.image || 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=100&auto=format&fit=crop&q=80',
       };
 
       const res = await ApiClient.post<any>('/api/v1/admin/catalog/products', payload).catch(() =>
@@ -296,7 +299,7 @@ export const AdminProductsPage: React.FC = () => {
         sku: `PRD-${String(products.length + 1).padStart(3, '0')}`,
         ...payload,
         updated: 'Just now',
-        image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=100&auto=format&fit=crop&q=80',
+        image: payload.image,
       };
 
       setProducts((prev) => [created, ...prev]);
@@ -314,6 +317,7 @@ export const AdminProductsPage: React.FC = () => {
         category: 'Grocery & Staples',
         price: 500,
         stock: 100,
+        image: '',
         approval: 'Published',
       });
       showToast(`Product "${created.name}" published to catalog!`);
@@ -1166,6 +1170,15 @@ export const AdminProductsPage: React.FC = () => {
                 </select>
               </div>
 
+              <ImageUploadInput
+                label="Product Image"
+                category="products"
+                value={addForm.image}
+                onChange={(url) => setAddForm({ ...addForm, image: url })}
+                helperText="Upload product image (PNG, JPG, WebP up to 15MB)"
+                placeholder="https://images.unsplash.com/..."
+              />
+
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
                 <button
                   type="button"
@@ -1520,6 +1533,15 @@ export const AdminProductsPage: React.FC = () => {
                   />
                 </div>
               </div>
+
+              <ImageUploadInput
+                label="Product Image"
+                category="products"
+                value={addForm.image}
+                onChange={(url) => setAddForm({ ...addForm, image: url })}
+                helperText="Upload product image (PNG, JPG, WebP up to 15MB)"
+                placeholder="https://images.unsplash.com/..."
+              />
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
                 <button

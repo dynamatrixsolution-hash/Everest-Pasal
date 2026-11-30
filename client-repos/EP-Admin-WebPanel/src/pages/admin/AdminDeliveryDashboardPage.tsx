@@ -99,7 +99,7 @@ export const AdminDeliveryDashboardPage: React.FC = () => {
       if (statusFilter !== 'All Status') params.append('status', statusFilter);
       if (partnerFilter !== 'All Partners') params.append('partner', partnerFilter);
 
-      const res: any = await ApiClient.get(`/admin/delivery/dashboard?${params.toString()}`);
+      const res: any = await ApiClient.get(`/api/v1/admin/delivery/dashboard?${params.toString()}`);
 
       if (res && res.data) {
         if (res.data.kpis) setKpis(res.data.kpis);
@@ -171,7 +171,7 @@ export const AdminDeliveryDashboardPage: React.FC = () => {
     setFormError('');
     setIsSubmitting(true);
     try {
-      await ApiClient.post('/admin/delivery/assign', {
+      await ApiClient.post('/api/v1/admin/delivery/assign', {
         recipient: newRecipient,
         phone: newPhone || '+977 98-4100-0000',
         route: newRoute,
@@ -196,7 +196,7 @@ export const AdminDeliveryDashboardPage: React.FC = () => {
 
   const handleUpdateStatus = async (shipmentId: string, status: string, eta?: string) => {
     try {
-      await ApiClient.put(`/admin/delivery/shipments/${shipmentId}/status`, { status, eta });
+      await ApiClient.put(`/api/v1/admin/delivery/shipments/${shipmentId}/status`, { status, eta });
       await fetchDeliveryData();
       if (selectedTrackShipment) {
         setSelectedTrackShipment((prev) => (prev ? { ...prev, status, eta: eta || prev.eta } : null));

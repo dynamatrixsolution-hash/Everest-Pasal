@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { ApiClient } from '../../api/client.js';
 import { exportToCsv } from '../../utils/documentExport.js';
+import { ImageUploadInput } from '../../components/Common/ImageUploadInput.js';
 
 interface VendorRecord {
   id: string;
@@ -81,6 +82,7 @@ export const AdminVendorsPage: React.FC = () => {
     phone: '',
     province: 'Bagmati',
     city: 'Kathmandu',
+    avatar: '',
     status: 'Active' as 'Active' | 'Inactive',
   });
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -308,6 +310,7 @@ export const AdminVendorsPage: React.FC = () => {
         email: addForm.email.trim(),
         phone: addForm.phone.trim() || '+977 98-0000-0000',
         location: `${addForm.city}, ${addForm.province}`,
+        avatar: addForm.avatar || undefined,
         status: addForm.status,
       };
 
@@ -315,10 +318,10 @@ export const AdminVendorsPage: React.FC = () => {
         ApiClient.post<any>('/api/admin/vendors', payload)
       );
 
-      const createdVendor: VendorRecord = res?.data || {
+      const createdVendor: VendorRecord = (res?.id ? res : res?.data) || {
         id: `#VN-000${vendors.length + 1}`,
         ...payload,
-        avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=100&auto=format&fit=crop&q=80',
+        avatar: addForm.avatar || 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=100&auto=format&fit=crop&q=80',
         productsCount: 0,
         totalSales: 0,
         totalSalesFormatted: 'NPR 0',
@@ -339,6 +342,7 @@ export const AdminVendorsPage: React.FC = () => {
         phone: '',
         province: 'Bagmati',
         city: 'Kathmandu',
+        avatar: '',
         status: 'Active',
       });
       showToast(`Store "${createdVendor.name}" registered successfully!`);
@@ -1449,6 +1453,16 @@ export const AdminVendorsPage: React.FC = () => {
                     }}
                   />
                 </div>
+              </div>
+
+              <div style={{ marginBottom: '14px' }}>
+                <ImageUploadInput
+                  label="Store Logo / Avatar"
+                  category="vendor-logos"
+                  value={addForm.avatar}
+                  onChange={(url) => setAddForm({ ...addForm, avatar: url })}
+                  helperText="Upload merchant store logo or owner photo"
+                />
               </div>
 
               <div style={{ marginBottom: '20px' }}>

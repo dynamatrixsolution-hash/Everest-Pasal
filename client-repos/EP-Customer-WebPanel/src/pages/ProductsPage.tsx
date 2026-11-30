@@ -34,58 +34,7 @@ interface CategoryItem {
   slug?: string;
 }
 
-// 4 Exact showcase products matching the user's mockup image
-const SHOWCASE_PRODUCTS: CatalogProduct[] = [
-  {
-    id: 'prod-earbuds-01',
-    name: 'Wireless Earbuds Pro',
-    seller: 'AEROTECH NEPAL',
-    rating: 4.8,
-    reviewsCount: 142,
-    price: 4500,
-    comparePrice: 6000,
-    discountBadge: '25% OFF',
-    imageUrl: '/images/cat_earbuds.jpg',
-    category: 'Electronics',
-  },
-  {
-    id: 'prod-coffee-01',
-    name: 'Himalayan Coffee Blend',
-    seller: 'HIMALAYAN BREWS',
-    rating: 4.9,
-    reviewsCount: 89,
-    price: 1200,
-    comparePrice: null,
-    discountBadge: null,
-    imageUrl: '/images/cat_coffee.jpg',
-    category: 'Home & Kitchen',
-  },
-  {
-    id: 'prod-dhaka-01',
-    name: 'Silk Dhaka Topi',
-    seller: 'HERITAGE WEAVE',
-    rating: 4.7,
-    reviewsCount: 64,
-    price: 2800,
-    comparePrice: 3500,
-    discountBadge: '20% OFF',
-    imageUrl: '/images/product_dhaka_topi.jpg',
-    category: 'Handicrafts',
-  },
-  {
-    id: 'prod-fitness-01',
-    name: 'Smart Fitness Band',
-    seller: 'FITLIFE ATELIER',
-    rating: 4.6,
-    reviewsCount: 112,
-    price: 3999,
-    comparePrice: null,
-    discountBadge: null,
-    imageUrl: '/images/cat_smartwatch.jpg',
-    category: 'Electronics',
-  },
-];
-
+// Catalog Page: Strictly renders real Admin & Vendor products from PostgreSQL
 export const ProductsPage: React.FC = () => {
   const { addToCart } = useCart();
   const { navigate, query } = useRouter();
@@ -96,8 +45,8 @@ export const ProductsPage: React.FC = () => {
 
   // Filter States
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
-  const [minPrice, setMinPrice] = useState<number>(10000);
-  const [maxPrice, setMaxPrice] = useState<number>(91000);
+  const [minPrice, setMinPrice] = useState<number>(0);
+  const [maxPrice, setMaxPrice] = useState<number>(1000000);
   const [selectedBrand, setSelectedBrand] = useState<string>('all');
   const [selectedRating, setSelectedRating] = useState<number | null>(null);
   const [selectedSeller, setSelectedSeller] = useState<string>('');
@@ -105,11 +54,13 @@ export const ProductsPage: React.FC = () => {
   const [selectedOrigin, setSelectedOrigin] = useState<string>('');
   const [sortBy, setSortBy] = useState<string>('best-match');
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [itemsPerPage, setItemsPerPage] = useState<number>(15);
+  const [itemsPerPage, setItemsPerPage] = useState<number>(16);
+  const [totalItems, setTotalItems] = useState<number>(0);
+  const [totalPages, setTotalPages] = useState<number>(1);
 
   // UI Interactive States
-  const [isCategoryExpanded, setIsCategoryExpanded] = useState<boolean>(false);
-  const [isBrandExpanded, setIsBrandExpanded] = useState<boolean>(false);
+  const [isCategoryExpanded, setIsCategoryExpanded] = useState<boolean>(true);
+  const [isBrandExpanded, setIsBrandExpanded] = useState<boolean>(true);
   const [addingId, setAddingId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -127,53 +78,36 @@ export const ProductsPage: React.FC = () => {
     }
   }, [query]);
 
-  // Fetch categories from backend API
+  // Fetch categories strictly from backend API
   useEffect(() => {
     const fetchCategories = async () => {
       try {
         const res = await ApiClient.get<any>('/api/v1/categories');
-        const list = res.categories || (Array.isArray(res) ? res : []);
-        if (list.length > 0) {
-          setCategories(list);
-        } else {
-          setCategories([
-            { id: 'cat-1', name: 'Ladies Cloth' },
-            { id: 'cat-2', name: 'Electronics' },
-            { id: 'cat-3', name: 'Beauty & Health' },
-            { id: 'cat-4', name: 'Sports & Fitness' },
-            { id: 'cat-5', name: 'Home & Kitchen' },
-            { id: 'cat-6', name: 'GYM' },
-            { id: 'cat-7', name: 'Handicrafts' },
-          ]);
-        }
+        const list = res?.categories || (Array.isArray(res) ? res : []);
+        setCategories(Array.isArray(list) ? list : []);
       } catch {
-        setCategories([
-          { id: 'cat-1', name: 'Ladies Cloth' },
-          { id: 'cat-2', name: 'Electronics' },
-          { id: 'cat-3', name: 'Beauty & Health' },
-          { id: 'cat-4', name: 'Sports & Fitness' },
-          { id: 'cat-5', name: 'Home & Kitchen' },
-          { id: 'cat-6', name: 'GYM' },
-          { id: 'cat-7', name: 'Handicrafts' },
-        ]);
+        setCategories([]);
       }
     };
     fetchCategories();
   }, []);
 
-  // Fetch products from backend API with fallback to the exact 4-box mockup items
+  // Fetch published Admin & Vendor products strictly from backend API
   const fetchProducts = async () => {
     try {
       setLoading(true);
       const params = new URLSearchParams();
       params.set('page', String(currentPage));
-      params.set('limit', '16');
+      params.set('limit', String(itemsPerPage));
 
       if (selectedCategory && selectedCategory !== 'all') {
         params.set('categoryId', selectedCategory);
       }
       if (initialSearch) {
         params.set('search', initialSearch);
+      }
+      if (sortBy === 'price-low' || sortBy === 'price-high' || sortBy === 'newest') {
+        params.set('sortBy', sortBy);
       }
 
       const res = await ApiClient.get<any>(`/api/v1/products?${params.toString()}`);
@@ -186,52 +120,42 @@ export const ProductsPage: React.FC = () => {
         dbProducts = res.products;
       }
 
-      // Map backend products
-      const mappedDb: CatalogProduct[] = dbProducts.map((p: any, idx: number) => {
-        const hasDiscount = idx % 2 === 0;
-        const compare = hasDiscount ? Math.round(Number(p.price || 1000) * 1.25) : null;
-        return {
-          id: p.id,
-          name: p.name || p.title || 'Product',
-          seller: p.brand || p.seller || (idx % 2 === 0 ? 'AEROTECH NEPAL' : 'HIMALAYAN BREWS'),
-          rating: 4.5 + (idx % 5) * 0.1,
-          reviewsCount: 40 + idx * 12,
-          price: Number(p.price || 1000),
-          comparePrice: compare,
-          discountBadge: hasDiscount ? '25% OFF' : null,
-          imageUrl: p.imageUrl || (idx % 4 === 0 ? '/images/cat_earbuds.jpg' : idx % 4 === 1 ? '/images/cat_coffee.jpg' : idx % 4 === 2 ? '/images/product_dhaka_topi.jpg' : '/images/cat_smartwatch.jpg'),
-          category: p.category,
-          categoryId: p.categoryId,
-          description: p.description,
-        };
-      });
+      const paginationMeta = (res as any)?.pagination || (res as any)?.meta;
+      setTotalItems(Number(paginationMeta?.total ?? dbProducts.length));
+      setTotalPages(Math.max(1, Number(paginationMeta?.totalPages ?? 1)));
 
-      // To mirror the exact 3 rows x 4 columns grid in the user image:
-      // We combine the showcase products across the 3 rows
-      const combinedMock: CatalogProduct[] = [];
-      for (let row = 0; row < 3; row++) {
-        SHOWCASE_PRODUCTS.forEach((prod, pIdx) => {
-          combinedMock.push({
-            ...prod,
-            id: `${prod.id}-row${row}-${pIdx}`,
-          });
+      const mappedDb: CatalogProduct[] = dbProducts
+        .map((p: any) => {
+          const priceVal = Number(p.price || 0);
+          const compareVal = p.compareAtPrice && Number(p.compareAtPrice) > priceVal ? Number(p.compareAtPrice) : null;
+          return {
+            id: p.id,
+            name: p.name || p.title || 'Product',
+            seller: p.seller || p.brand || 'Everest Direct',
+            rating: typeof p.rating === 'number' ? p.rating : 4.8,
+            reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : undefined,
+            price: priceVal,
+            comparePrice: compareVal,
+            discountBadge: p.discountBadge || null,
+            imageUrl: p.imageUrl || p.image || '/images/cat_smartwatch.jpg',
+            category: p.category,
+            categoryId: p.categoryId,
+            description: p.description,
+          };
+        })
+        .filter((item) => {
+          if (selectedBrand !== 'all' && item.seller.toLowerCase() !== selectedBrand.toLowerCase()) return false;
+          if (selectedSeller && item.seller.toLowerCase() !== selectedSeller.toLowerCase()) return false;
+          if (minPrice > 0 && item.price < minPrice) return false;
+          if (maxPrice < 1000000 && item.price > maxPrice) return false;
+          return true;
         });
-      }
 
-      const allItems = mappedDb.length >= 8 ? mappedDb : combinedMock;
-      setProducts(allItems);
+      setProducts(mappedDb);
     } catch {
-      // In case of error, show the 3 rows of 4 showcase products matching the image
-      const fallbackList: CatalogProduct[] = [];
-      for (let row = 0; row < 3; row++) {
-        SHOWCASE_PRODUCTS.forEach((prod, pIdx) => {
-          fallbackList.push({
-            ...prod,
-            id: `${prod.id}-row${row}-${pIdx}`,
-          });
-        });
-      }
-      setProducts(fallbackList);
+      setProducts([]);
+      setTotalItems(0);
+      setTotalPages(1);
     } finally {
       setLoading(false);
     }
@@ -239,11 +163,11 @@ export const ProductsPage: React.FC = () => {
 
   useEffect(() => {
     fetchProducts();
-  }, [selectedCategory, sortBy, currentPage]);
+  }, [selectedCategory, sortBy, currentPage, itemsPerPage, initialSearch]);
 
   const handleResetFilters = () => {
-    setMinPrice(10000);
-    setMaxPrice(91000);
+    setMinPrice(0);
+    setMaxPrice(1000000);
     setSelectedCategory('all');
     setSelectedBrand('all');
     setSelectedRating(null);
@@ -585,7 +509,7 @@ export const ProductsPage: React.FC = () => {
               </button>
               {isBrandExpanded && (
                 <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '11.5px', color: '#475569' }}>
-                  {['Aerotech Nepal', 'Himalayan Brews', 'Heritage Weave', 'Fitlife Atelier', 'Everest Direct'].map((b) => (
+                  {Array.from(new Set(products.map((p) => p.seller).filter(Boolean))).map((b) => (
                     <label key={b} style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
                       <input
                         type="checkbox"
@@ -596,6 +520,9 @@ export const ProductsPage: React.FC = () => {
                       <span>{b}</span>
                     </label>
                   ))}
+                  {products.length === 0 && (
+                    <span style={{ color: '#94A3B8', fontSize: '11px' }}>No brands loaded</span>
+                  )}
                 </div>
               )}
             </div>
@@ -644,11 +571,10 @@ export const ProductsPage: React.FC = () => {
                     cursor: 'pointer',
                   }}
                 >
-                  <option value="">Select seller...</option>
-                  <option value="aerotech">Aerotech Nepal</option>
-                  <option value="himalayan">Himalayan Brews</option>
-                  <option value="heritage">Heritage Weave</option>
-                  <option value="fitlife">Fitlife Atelier</option>
+                  <option value="">All sellers</option>
+                  {Array.from(new Set(products.map((p) => p.seller).filter(Boolean))).map((seller) => (
+                    <option key={seller} value={seller}>{seller}</option>
+                  ))}
                 </select>
                 <span style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', fontSize: '8px', color: '#94A3B8' }}>
                   ▼
@@ -759,7 +685,41 @@ export const ProductsPage: React.FC = () => {
             {loading ? (
               <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748B' }}>
                 <Mountain size={36} color="#0B4EA2" style={{ display: 'block', margin: '0 auto 8px' }} />
-                <div>Loading categories & products...</div>
+                <div>Loading categories &amp; products...</div>
+              </div>
+            ) : products.length === 0 ? (
+              <div
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  border: '1px solid #EDE8E1',
+                  borderRadius: '14px',
+                  padding: '56px 24px',
+                  textAlign: 'center',
+                  color: '#64748B',
+                }}
+              >
+                <div style={{ fontSize: '15px', fontWeight: 700, color: '#111827', marginBottom: '6px' }}>
+                  No products found matching your selection
+                </div>
+                <div style={{ fontSize: '13px', marginBottom: '18px' }}>
+                  Try clearing filters or check back after Admin/Vendors publish items in this category.
+                </div>
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  style={{
+                    backgroundColor: '#0B4EA2',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    borderRadius: '6px',
+                    padding: '9px 18px',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Show all products
+                </button>
               </div>
             ) : (
               <div
@@ -772,7 +732,7 @@ export const ProductsPage: React.FC = () => {
                 {products.map((prod) => (
                   <div
                     key={prod.id}
-                    onClick={() => navigate(`/products/${prod.id.split('-row')[0]}`)}
+                    onClick={() => navigate(`/products/${prod.id}`)}
                     style={{
                       backgroundColor: '#FFFFFF',
                       border: '1px solid #EDE8E1',
@@ -978,12 +938,13 @@ export const ProductsPage: React.FC = () => {
             >
               {/* Left Item Count */}
               <div>
-                Showing 1-15 of 248 items
+                {totalItems === 0
+                  ? 'Showing 0 items'
+                  : `Showing ${(currentPage - 1) * itemsPerPage + 1}-${Math.min(currentPage * itemsPerPage, totalItems)} of ${totalItems} items`}
               </div>
 
               {/* Center Pagination Controls */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                {/* Prev Button */}
                 <button
                   type="button"
                   disabled={currentPage === 1}
@@ -1001,81 +962,30 @@ export const ProductsPage: React.FC = () => {
                   ‹
                 </button>
 
-                {/* Page 1 (Active Red Pill) */}
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                  <button
+                    key={pageNum}
+                    type="button"
+                    onClick={() => setCurrentPage(pageNum)}
+                    style={{
+                      backgroundColor: currentPage === pageNum ? '#E12B38' : '#FFFFFF',
+                      color: currentPage === pageNum ? '#FFFFFF' : '#475569',
+                      border: currentPage === pageNum ? 'none' : '1px solid #CBD5E1',
+                      borderRadius: '4px',
+                      padding: '4px 9px',
+                      fontSize: '11.5px',
+                      fontWeight: currentPage === pageNum ? 700 : 500,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {pageNum}
+                  </button>
+                ))}
+
                 <button
                   type="button"
-                  style={{
-                    backgroundColor: '#E12B38',
-                    color: '#FFFFFF',
-                    border: 'none',
-                    borderRadius: '4px',
-                    padding: '4px 9px',
-                    fontSize: '11.5px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  1
-                </button>
-
-                {/* Page 2 */}
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage(2)}
-                  style={{
-                    backgroundColor: '#FFFFFF',
-                    border: '1px solid #CBD5E1',
-                    borderRadius: '4px',
-                    padding: '4px 9px',
-                    fontSize: '11.5px',
-                    color: '#475569',
-                    cursor: 'pointer',
-                  }}
-                >
-                  2
-                </button>
-
-                {/* Page 3 */}
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage(3)}
-                  style={{
-                    backgroundColor: '#FFFFFF',
-                    border: '1px solid #CBD5E1',
-                    borderRadius: '4px',
-                    padding: '4px 9px',
-                    fontSize: '11.5px',
-                    color: '#475569',
-                    cursor: 'pointer',
-                  }}
-                >
-                  3
-                </button>
-
-                {/* Ellipsis */}
-                <span style={{ padding: '0 4px', color: '#94A3B8' }}>...</span>
-
-                {/* Page 18 */}
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage(18)}
-                  style={{
-                    backgroundColor: '#FFFFFF',
-                    border: '1px solid #CBD5E1',
-                    borderRadius: '4px',
-                    padding: '4px 9px',
-                    fontSize: '11.5px',
-                    color: '#475569',
-                    cursor: 'pointer',
-                  }}
-                >
-                  18
-                </button>
-
-                {/* Next Button */}
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage((p) => p + 1)}
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                   style={{
                     backgroundColor: '#FFFFFF',
                     border: '1px solid #CBD5E1',
@@ -1083,7 +993,7 @@ export const ProductsPage: React.FC = () => {
                     padding: '4px 8px',
                     fontSize: '11px',
                     color: '#64748B',
-                    cursor: 'pointer',
+                    cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer',
                   }}
                 >
                   ›
@@ -1095,7 +1005,10 @@ export const ProductsPage: React.FC = () => {
                 <span>Items per page:</span>
                 <select
                   value={itemsPerPage}
-                  onChange={(e) => setItemsPerPage(Number(e.target.value))}
+                  onChange={(e) => {
+                    setItemsPerPage(Number(e.target.value));
+                    setCurrentPage(1);
+                  }}
                   style={{
                     padding: '4px 8px',
                     borderRadius: '4px',
@@ -1107,9 +1020,9 @@ export const ProductsPage: React.FC = () => {
                     cursor: 'pointer',
                   }}
                 >
-                  <option value={15}>15</option>
-                  <option value={30}>30</option>
-                  <option value={60}>60</option>
+                  <option value={16}>16</option>
+                  <option value={32}>32</option>
+                  <option value={64}>64</option>
                 </select>
               </div>
             </div>

@@ -46,20 +46,31 @@ export class CatalogService {
 
     const totalPages = Math.ceil(total / limit) || 1;
 
-    const mappedProducts = data.map((p) => ({
-      id: p.id,
-      name: p.product_name,
-      code: p.product_code,
-      brand: p.brand_name || 'Everest Direct',
-      category: p.category_name,
-      categoryId: p.category_id,
-      description: p.description,
-      status: p.active ? 'ACTIVE' : 'INACTIVE',
-      price: Number(p.min_price) || 0,
-      imageUrl: p.primary_media_url || '/placeholder.png',
-      active: p.active,
-      publish: p.publish,
-    }));
+    const mappedProducts = data.map((p) => {
+      const listPrice = Number(p.list_price) || 0;
+      const salePrice = Number(p.sale_price) || Number(p.min_price) || 0;
+      const effectivePrice = salePrice > 0 ? salePrice : listPrice;
+      const hasDiscount = listPrice > effectivePrice && effectivePrice > 0;
+      const discountPct = hasDiscount ? Math.round(((listPrice - effectivePrice) / listPrice) * 100) : 0;
+
+      return {
+        id: p.id,
+        name: p.product_name,
+        code: p.product_code,
+        brand: p.brand_name || p.merchant_name || 'Everest Direct',
+        seller: p.merchant_name || p.brand_name || 'Everest Direct',
+        category: p.category_name,
+        categoryId: p.category_id,
+        description: p.description,
+        status: p.active ? 'ACTIVE' : 'INACTIVE',
+        price: effectivePrice,
+        compareAtPrice: hasDiscount ? listPrice : null,
+        discountBadge: discountPct > 0 ? `${discountPct}% OFF` : null,
+        imageUrl: p.primary_media_url || null,
+        active: p.active,
+        publish: p.publish,
+      };
+    });
 
     return {
       data: mappedProducts,
@@ -78,18 +89,29 @@ export class CatalogService {
     const product = await this.catalogRepo.getProductById(id);
     if (!product) return null;
 
+    const firstVariant = product.variants?.[0];
+    const listPrice = Number(firstVariant?.list_price) || 0;
+    const salePrice = Number(firstVariant?.sale_price) || 0;
+    const effectivePrice = salePrice > 0 ? salePrice : listPrice;
+    const compareAtPrice = listPrice > effectivePrice && effectivePrice > 0 ? listPrice : null;
+
     return {
       id: product.id,
       name: product.product_name,
       code: product.product_code,
-      brand: product.brand_name || 'Everest Direct',
+      brand: product.brand_name || product.merchant_name || 'Everest Direct',
+      seller: product.merchant_name || product.brand_name || 'Everest Direct',
       category: product.category_name,
       categoryId: product.category_id,
       description: product.description,
       status: product.active ? 'ACTIVE' : 'INACTIVE',
-      price: Number(product.variants?.[0]?.list_price) || 0,
+      price: effectivePrice,
+      compareAtPrice,
       variants: product.variants || [],
-      media: product.media || [],
+      media: (product.media || []).map((m: any) => ({
+        ...m,
+        url: m.media_url || m.url,
+      })),
       active: product.active,
       publish: product.publish,
     };
@@ -101,9 +123,12 @@ export class CatalogService {
       id: c.id,
       name: c.category_name,
       code: c.category_code,
+      description: c.description || null,
       slug: c.slug,
       parentId: c.parent_category_id,
       sortOrder: c.sort_order,
+      productCount: Number(c.product_count) || 0,
+      imageUrl: c.image_url || null,
     }));
   }
 

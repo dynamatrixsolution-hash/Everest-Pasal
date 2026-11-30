@@ -6,7 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { ApiClient } from '../../api/client.js';
 import { useRouter } from '../../router/index.js';
-import { exportToPdf, exportToCsv, exportToDocx } from '../../utils/documentExport.js';
+import { openExportDialog } from '../../utils/documentExport.js';
 import {
   Download,
   ChevronDown,
@@ -46,45 +46,25 @@ export const AdminRevenueSummaryPage: React.FC = () => {
     fetchRevenueSummary();
   }, [timeframe]);
 
-  const handleExport = (format: 'pdf' | 'csv' | 'docx' = 'pdf') => {
+  const handleExport = () => {
     const filename = `Everest_Pasal_Revenue_Summary_${Date.now()}`;
     const headers = ['Balance Component', 'Position', '% of Vendor Earnings', 'Amount (NPR)'];
     const rows = [
-      ['Marketplace Gross Revenue', 'Reported', '100%', 'NPR 12,847,500'],
-      ['Platform Commission (15%)', 'Retained', '15%', 'NPR 1,927,125'],
-      ['Vendor Earnings (85%)', 'Disbursable', '85%', 'NPR 10,920,375'],
-      ['Refunds Impact', 'Deducted', '1.83%', '-NPR 234,600'],
-      ['Net Revenue After Refunds', 'Audited', '98.17%', 'NPR 12,612,900'],
-      ['Completed Payouts', 'Paid Out', '78.57%', 'NPR 8,579,575'],
-      ['Pending Settlements', 'Escrow Held', '21.43%', 'NPR 2,340,800'],
+      ['Marketplace Gross Revenue', 'Reported', '100%', revenue.marketplaceGrossRevenueFormatted],
+      ['Platform Commission (15%)', 'Retained', `${revenue.allocation?.platformCommission?.ratePct || 15}%`, revenue.allocation?.platformCommission?.amountFormatted || 'NPR 0'],
+      ['Vendor Earnings (85%)', 'Disbursable', `${revenue.allocation?.vendorEarnings?.ratePct || 85}%`, revenue.allocation?.vendorEarnings?.amountFormatted || 'NPR 0'],
+      ['Refunds Impact', 'Deducted', revenue.revenueAfterRefunds?.refundPctOfGross || '0%', `-NPR ${Number(revenue.revenueAfterRefunds?.refundAmount || 0).toLocaleString()}`],
+      ['Net Revenue After Refunds', 'Audited', '—', `NPR ${Number(revenue.revenueAfterRefunds?.netRevenueAfterRefunds || 0).toLocaleString()}`],
+      ...(revenue.settlementRegister || []).map((sr: any) => [sr.component, sr.position || 'Summary', sr.sharePct, `NPR ${sr.amountFormatted}`]),
     ];
 
-    if (format === 'csv') {
-      exportToCsv({
-        filename: `${filename}.csv`,
-        title: 'Everest Pasal - Platform Revenue & Settlement Summary',
-        subtitle: `Audit Period: ${timeframe.replace('_', ' ')} • Generated ${new Date().toLocaleDateString()}`,
-        headers,
-        rows,
-      });
-    } else if (format === 'docx') {
-      exportToDocx({
-        filename: `${filename}.docx`,
-        title: 'Everest Pasal - Platform Revenue & Settlement Summary',
-        subtitle: `Audit Period: ${timeframe.replace('_', ' ')} • Generated ${new Date().toLocaleDateString()}`,
-        headers,
-        rows,
-      });
-    } else {
-      exportToPdf({
-        filename: `${filename}.pdf`,
-        title: 'Everest Pasal - Platform Revenue & Settlement Summary',
-        subtitle: `Audit Period: ${timeframe.replace('_', ' ')} • Generated ${new Date().toLocaleDateString()}`,
-        headers,
-        rows,
-      });
-    }
-    showToast(`Revenue reconciliation report exported (${format.toUpperCase()})`);
+    openExportDialog({
+      filename,
+      title: 'Everest Pasal - Platform Revenue & Settlement Summary',
+      subtitle: `Audit Period: ${timeframe.replace('_', ' ')} • Generated ${new Date().toLocaleDateString()}`,
+      headers,
+      rows,
+    });
   };
 
   const revenue = data || {
@@ -199,7 +179,7 @@ export const AdminRevenueSummaryPage: React.FC = () => {
 
           {/* Export Report Red Button */}
           <button
-            onClick={() => handleExport('pdf')}
+            onClick={() => handleExport()}
             style={{
               backgroundColor: '#E63946',
               color: '#FFFFFF',

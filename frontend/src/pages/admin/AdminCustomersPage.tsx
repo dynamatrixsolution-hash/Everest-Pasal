@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { ApiClient } from '../../api/client.js';
 import { exportToCsv } from '../../utils/documentExport.js';
+import { ImageUploadInput } from '../../components/Common/ImageUploadInput.js';
 
 interface CustomerRecord {
   id: string;
@@ -84,6 +85,7 @@ export const AdminCustomersPage: React.FC = () => {
     phone: '',
     province: 'Bagmati',
     city: 'Kathmandu',
+    avatar: '',
     status: 'Active' as 'Active' | 'Inactive',
   });
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -313,6 +315,7 @@ export const AdminCustomersPage: React.FC = () => {
         email: addForm.email.trim(),
         phone: addForm.phone.trim() || '+977 98-0000-0000',
         location: `${addForm.city}, ${addForm.province}`,
+        avatar: addForm.avatar || undefined,
         status: addForm.status,
       };
 
@@ -320,10 +323,10 @@ export const AdminCustomersPage: React.FC = () => {
         ApiClient.post<any>('/api/admin/customers', payload)
       );
 
-      const createdCustomer: CustomerRecord = res?.data || {
+      const createdCustomer: CustomerRecord = (res?.id ? res : res?.data) || {
         id: `#CU-000${customers.length + 1}`,
         ...payload,
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
+        avatar: addForm.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
         ordersCount: 0,
         totalSpent: 0,
         totalSpentFormatted: 'NPR 0',
@@ -344,6 +347,7 @@ export const AdminCustomersPage: React.FC = () => {
         phone: '',
         province: 'Bagmati',
         city: 'Kathmandu',
+        avatar: '',
         status: 'Active',
       });
       showToast(`Customer ${createdCustomer.name} added successfully!`);
@@ -1534,6 +1538,17 @@ export const AdminCustomersPage: React.FC = () => {
                     }}
                   />
                 </div>
+              </div>
+
+              {/* Profile Photo */}
+              <div style={{ marginBottom: '14px' }}>
+                <ImageUploadInput
+                  label="Customer Profile Photo"
+                  category="customers"
+                  value={addForm.avatar}
+                  onChange={(url) => setAddForm({ ...addForm, avatar: url })}
+                  helperText="Upload customer avatar image"
+                />
               </div>
 
               {/* Initial Status */}

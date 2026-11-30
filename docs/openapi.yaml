@@ -291,6 +291,146 @@ paths:
         '201':
           description: Journal posted
 
+  /uploads/status:
+    get:
+      summary: Cloudinary Storage Health & Configuration Status
+      responses:
+        '200':
+          description: Cloudinary configuration operational status (never exposes secrets)
+
+  /uploads/image:
+    post:
+      summary: Upload Single Public Image via Official Cloudinary SDK
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dataUrl]
+              properties:
+                dataUrl: { type: string }
+                fileName: { type: string }
+                category: { type: string }
+                folder: { type: string }
+      responses:
+        '201':
+          description: Image uploaded to Cloudinary and persisted in PostgreSQL
+        '400':
+          description: Invalid MIME type, magic bytes, or file size exceeded
+        '401':
+          description: Unauthorized
+
+  /uploads/images:
+    post:
+      summary: Upload Batch of Images (max 10) via Official Cloudinary SDK
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Batch images uploaded to Cloudinary
+
+  /uploads/document:
+    post:
+      summary: Upload Private Authenticated Document / KYC File
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Document uploaded securely with authenticated delivery
+
+  /uploads/replace:
+    post:
+      summary: Upload Replacement Image and Cleanup Previous Unreferenced Asset
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Image replaced cleanly
+
+  /uploads/delete:
+    post:
+      summary: Delete Cloudinary Asset with Ownership & Reference Checks
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Asset deleted or retained if referenced
+
+  /uploads/signed-url:
+    get:
+      summary: Generate Short-Lived Signed URL for Authenticated Private Documents
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Short-lived signed URL issued to owner or admin
+
+  /customer/preferences:
+    get:
+      summary: Get Authenticated Customer Preferences, Wishlist & Reviews
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Customer preferences retrieved
+    put:
+      summary: Update Customer Preferences, Wishlist, Payments & Reviews
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Customer preferences persisted in PostgreSQL
+
+  /admin/reports/{reportKey}:
+    get:
+      summary: Dynamic PostgreSQL Report Aggregation (11 Report Suites)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: reportKey
+          required: true
+          schema: { type: string }
+        - in: query
+          name: datePeriod
+          schema: { type: string }
+        - in: query
+          name: grouping
+          schema: { type: string }
+      responses:
+        '200':
+          description: Live database metrics, trend buckets, mix & tables
+
+  /admin/users-access/{section}:
+    get:
+      summary: Admin Users, Roles, Permissions & Access Logs State
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Live PostgreSQL user & access records
+
+  /admin/security-audit/{section}:
+    get:
+      summary: Admin Activity, Security Events, Failed Logins & Data Change History
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Live PostgreSQL audit events
+
+  /admin/system-operations/{section}:
+    get:
+      summary: Live System Operations, Database Health, Webhooks, Outbox & Backups
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Live system telemetry & persisted operations state
+
 components:
   securitySchemes:
     bearerAuth:

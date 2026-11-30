@@ -32,6 +32,30 @@ export async function updateCustomerProfileHandler(req: Request, res: Response):
   }
 }
 
+export async function getCustomerPreferencesHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const user = (req as any).user;
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const repo = new CustomerRepository(companyCode);
+    const prefs = await repo.getPreferences(user.id);
+    sendSuccess(res, prefs, 'Customer preferences retrieved', 200);
+  } catch (error: any) {
+    sendError(res, 'FETCH_PREFS_FAILED', error.message, 500);
+  }
+}
+
+export async function updateCustomerPreferencesHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const user = (req as any).user;
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const repo = new CustomerRepository(companyCode);
+    const updated = await repo.updatePreferences(user.id, req.body || {});
+    sendSuccess(res, updated, 'Customer preferences saved', 200);
+  } catch (error: any) {
+    sendError(res, 'UPDATE_PREFS_FAILED', error.message, 400);
+  }
+}
+
 export async function getCustomerAddressesHandler(req: Request, res: Response): Promise<void> {
   try {
     const user = (req as any).user;

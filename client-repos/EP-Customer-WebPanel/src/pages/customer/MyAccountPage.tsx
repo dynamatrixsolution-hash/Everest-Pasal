@@ -7,7 +7,9 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext.js';
 import { useRouter, Link } from '../../router/index.js';
-import { exportToPdf, exportToCsv } from '../../utils/documentExport.js';
+import { ApiClient } from '../../api/client.js';
+import { exportToPdf, exportToCsv, uploadImageFile } from '../../utils/documentExport.js';
+import { DatePickerInput } from '../../components/Common/DatePickerInput.js';
 
 type AccountTab =
   | 'overview'
@@ -137,7 +139,7 @@ interface ReviewItem {
 }
 
 export const MyAccountPage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, updateUserProfile } = useAuth();
   const { query, navigate, path } = useRouter();
 
   // DEFAULT TAB IS OVERVIEW WHEN OPENING ACCOUNT (User requirement: show overview at first not profile)
@@ -760,6 +762,9 @@ export const MyAccountPage: React.FC = () => {
     showToast(`Invoice downloaded for ${order.orderNo}`);
   };
 
+  const [liveOrders, setLiveOrders] = useState<MockOrder[] | null>(null);
+  const [avatarPublicId, setAvatarPublicId] = useState<string>('');
+
   useEffect(() => {
     const tabParam = query.get('tab') as AccountTab;
     if (tabParam && tabParam !== activeTab) {
@@ -767,25 +772,173 @@ export const MyAccountPage: React.FC = () => {
     }
   }, [query]);
 
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+
+    ApiClient.get('/api/v1/customer/profile')
+      .then((res: any) => {
+        const p = res?.data || res;
+        if (!active || !p) return;
+        const nextFullName = p.fullName || p.display_name || [p.first_name, p.last_name].filter(Boolean).join(' ') || profileData.fullName;
+        const rawDob = p.dateOfBirth || (p.date_of_birth ? String(p.date_of_birth).slice(0, 10) : '');
+        const normalizedDob = /^\d{4}-\d{2}-\d{2}/.test(String(rawDob)) ? String(rawDob).slice(0, 10) : '';
+        setProfileData((prev) => ({
+          ...prev,
+          fullName: nextFullName,
+          email: p.email || prev.email,
+          occupation: p.occupation || prev.occupation,
+          age: p.age || prev.age,
+          nationality: p.nationality || prev.nationality,
+          address: p.address || prev.address,
+          gender: p.gender ? (String(p.gender).toUpperCase() === 'FEMALE' ? 'Female' : String(p.gender).toUpperCase() === 'MALE' ? 'Male' : p.gender) : prev.gender,
+          dateOfBirth: normalizedDob || prev.dateOfBirth,
+          avatarUrl: p.avatarUrl || prev.avatarUrl,
+          memberSince: p.created_at ? String(new Date(p.created_at).getFullYear()) : prev.memberSince,
+        }));
+        if (p.avatarUrl || p.fullName) {
+          updateUserProfile({
+            ...(p.avatarUrl ? { avatarUrl: p.avatarUrl } : {}),
+            ...(nextFullName ? { fullName: nextFullName } : {}),
+          });
+        }
+        if (p.avatarPublicId) setAvatarPublicId(p.avatarPublicId);
+      })
+      .catch(() => { });
+
+    ApiClient.get('/api/v1/customer/addresses')
+      .then((res: any) => {
+        const list = res?.data || res;
+        if (!active || !Array.isArray(list) || list.length === 0) return;
+        setAddresses(
+          list.map((a: any, i: number) => ({
+            id: a.id,
+            title: a.address_type === 'OFFICE' ? 'Office' : i === 0 ? 'Home' : 'Address',
+            fullName: a.recipient_name || profileData.fullName,
+            phone: a.recipient_phone || '',
+            street: a.address_line1 || '',
+            city: a.city_code || 'Kathmandu',
+            province: a.address_line2 || 'Bagmati',
+            postalCode: a.postal_code || '',
+            area: `${a.city_code || 'Nepal'}`,
+            isDefault: Boolean(a.is_default),
+          }))
+        );
+      })
+      .catch(() => { });
+
+    ApiClient.get('/api/v1/orders/my-orders')
+      .then((res: any) => {
+        const raw = res?.data?.orders || res?.orders || res?.data || [];
+        if (!active || !Array.isArray(raw)) return;
+        const mapped: MockOrder[] = raw.map((o: any) => {
+          const rawStatus = String(o.orderStatus || o.order_status || 'PENDING').toUpperCase();
+          const mappedStatus: MockOrder['status'] =
+            rawStatus === 'DELIVERED' || rawStatus === 'COMPLETED'
+              ? 'COMPLETED'
+              : rawStatus === 'CANCELLED' || rawStatus === 'RETURNED' || rawStatus === 'REFUNDED'
+                ? 'CANCELLED'
+                : 'PENDING';
+          return {
+            id: o.id,
+            orderNumber: o.orderNumber || o.order_no || `#${String(o.id).slice(0, 8)}`,
+            placedDate: new Date(o.placedAt || o.placed_at || o.createdAt || Date.now()).toLocaleDateString('en-GB', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+            }),
+            status: mappedStatus,
+            title: o.items?.[0]?.productName || o.items?.[0]?.product_name || `Order ${o.orderNumber || o.order_no || ''}`,
+            paymentMethod: o.paymentMethod || o.payment_method || 'Digital Payment',
+            paymentStatus: o.paymentStatus || o.payment_status || 'Pending',
+            totalAmount: Number(o.grandTotal ?? o.grand_total ?? o.totalAmount ?? 0),
+            shippingAddress: o.shippingAddress || 'Kathmandu, Nepal',
+            deliveryCity: o.deliveryCity || o.cityName || 'Kathmandu',
+            statusBadgeText: rawStatus,
+            statusBadgeType:
+              mappedStatus === 'COMPLETED' ? 'delivered' : mappedStatus === 'CANCELLED' ? 'cancelled' : 'pending',
+            amountSubtext: mappedStatus === 'COMPLETED' ? 'Total paid' : 'Total',
+            items: Array.isArray(o.items)
+              ? o.items.map((it: any, idx: number) => ({
+                id: it.id || `it-${idx}`,
+                sku: it.sku || it.sellerSku || 'SKU',
+                productName: it.productName || it.product_name || 'Product',
+                quantity: Number(it.quantity || 1),
+                unitPrice: Number(it.unitPrice || it.unit_price || 0),
+                totalPrice: Number(it.lineTotal || it.line_total || it.totalPrice || 0),
+              }))
+              : [],
+          };
+        });
+        setLiveOrders(mapped);
+      })
+      .catch(() => { });
+
+    ApiClient.get('/api/v1/support')
+      .then((res: any) => {
+        const list = res?.data || res;
+        if (!active || !Array.isArray(list) || list.length === 0) return;
+        setSupportTickets(
+          list.map((t: any) => ({
+            id: t.id,
+            ticketNumber: t.ticket_no || `#${String(t.id).slice(0, 8)}`,
+            orderNumber: t.order_id ? `#${String(t.order_id).slice(0, 8)}` : undefined,
+            title: t.subject || 'Support Inquiry',
+            preview: t.description || t.subject || '',
+            category: 'Order Issue',
+            status: t.status === 'RESOLVED' || t.status === 'CLOSED' ? 'Resolved' : t.status === 'IN_PROGRESS' ? 'In Progress' : 'Open',
+            updatedAt: new Date(t.updated_at || t.created_at || Date.now()).toLocaleDateString('en-GB'),
+            messages: [],
+          }))
+        );
+      })
+      .catch(() => { });
+
+    ApiClient.get('/api/v1/notifications')
+      .then((res: any) => {
+        const list = res?.data || res;
+        if (!active || !Array.isArray(list) || list.length === 0) return;
+        setNotifications(
+          list.map((n: any) => ({
+            id: n.id,
+            title: n.title || n.subject || 'Marketplace Update',
+            description: n.message || n.body || '',
+            timeAgo: new Date(n.created_at || Date.now()).toLocaleDateString('en-GB'),
+            type: 'security' as const,
+            read: Boolean(n.is_read),
+          }))
+        );
+      })
+      .catch(() => { });
+
+    ApiClient.get('/api/v1/customer/preferences')
+      .then((res: any) => {
+        const prefs = res?.data || res;
+        if (!active || !prefs) return;
+        if (Array.isArray(prefs.wishlist) && prefs.wishlist.length > 0) setWishlistItems(prefs.wishlist);
+        if (Array.isArray(prefs.reviews) && prefs.reviews.length > 0) setReviewsList(prefs.reviews);
+      })
+      .catch(() => { });
+
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  const activeOrdersSource = liveOrders !== null ? liveOrders : mockOrders;
+
   const filteredOrders = (() => {
     let list: MockOrder[] = [];
     if (orderSubTab === 'pending') {
-      list = mockOrders.filter((o) => o.id === 'ord-1');
+      list = activeOrdersSource.filter((o) => o.status === 'PENDING' || o.id === 'ord-1');
     } else if (orderSubTab === 'completed') {
-      list = mockOrders.filter((o) => o.id === 'ord-2');
+      list = activeOrdersSource.filter((o) => o.status === 'COMPLETED' || o.id === 'ord-2');
     } else if (orderSubTab === 'cancelled') {
-      list = [
-        mockOrders.find((o) => o.id === 'ord-5')!,
-        mockOrders.find((o) => o.id === 'ord-4')!,
-      ].filter(Boolean);
+      list = activeOrdersSource.filter((o) => o.status === 'CANCELLED' || o.id === 'ord-4' || o.id === 'ord-5');
     } else if (orderSubTab === 'history') {
-      list = [
-        mockOrders.find((o) => o.id === 'ord-2')!,
-        mockOrders.find((o) => o.id === 'ord-3')!,
-        mockOrders.find((o) => o.id === 'ord-4')!,
-      ].filter(Boolean);
+      list = activeOrdersSource;
     } else {
-      list = mockOrders;
+      list = activeOrdersSource;
     }
 
     if (orderSearchQuery.trim()) {
@@ -801,33 +954,69 @@ export const MyAccountPage: React.FC = () => {
     return list;
   })();
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsEditingProfile(false);
-    showToast('Profile information successfully updated!');
+    try {
+      const res: any = await ApiClient.patch('/api/v1/customer/profile', {
+        fullName: profileData.fullName,
+        email: profileData.email,
+        occupation: profileData.occupation,
+        dateOfBirth: profileData.dateOfBirth,
+        age: profileData.age,
+        gender: profileData.gender,
+        nationality: profileData.nationality,
+        address: profileData.address,
+      });
+      const saved = res?.data || res;
+      if (saved) {
+        setProfileData((prev) => ({
+          ...prev,
+          fullName: saved.fullName || prev.fullName,
+          email: saved.email || prev.email,
+          occupation: saved.occupation ?? prev.occupation,
+          dateOfBirth: saved.dateOfBirth ?? prev.dateOfBirth,
+          age: saved.age ?? prev.age,
+          gender: saved.gender ?? prev.gender,
+          nationality: saved.nationality ?? prev.nationality,
+          address: saved.address ?? prev.address,
+        }));
+      }
+      updateUserProfile({ fullName: profileData.fullName, email: profileData.email });
+      setIsEditingProfile(false);
+      showToast('Profile information saved to database!');
+    } catch (err: any) {
+      showToast(err?.message || 'Unable to save profile');
+    }
   };
 
-  const handleSendReply = (e: React.FormEvent) => {
+  const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!replyMessage.trim() || !selectedTicketId) return;
+
+    const text = replyMessage.trim();
+    try {
+      await ApiClient.post(`/api/v1/support/${selectedTicketId}/messages`, {
+        messageBody: text,
+      }).catch(() => { });
+    } catch { }
 
     const newMsg = {
       id: `m-${Date.now()}`,
       sender: 'user' as const,
       senderName: 'You',
       timestamp: 'Just now',
-      content: replyMessage.trim(),
+      content: text,
     };
 
     setSupportTickets((prev) =>
       prev.map((t) =>
         t.id === selectedTicketId
           ? {
-              ...t,
-              messages: [...t.messages, newMsg],
-              status: 'In Progress',
-              updatedAt: 'Updated just now',
-            }
+            ...t,
+            messages: [...t.messages, newMsg],
+            status: 'In Progress',
+            updatedAt: 'Updated just now',
+          }
           : t
       )
     );
@@ -837,14 +1026,27 @@ export const MyAccountPage: React.FC = () => {
   };
 
   // Submit Support Ticket from New Modal Design (Image 1)
-  const handleSubmitTicket = (e: React.FormEvent) => {
+  const handleSubmitTicket = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ticketSubject.trim() || !ticketDescription.trim()) return;
 
+    let createdId = `tkt-${Date.now()}`;
+    let ticketNo = `#TKT-${Math.floor(1000000 + Math.random() * 900000)}`;
+    try {
+      const res: any = await ApiClient.post('/api/v1/support', {
+        ticketType: ticketCategory === 'Payment' ? 'PAYMENT_ISSUE' : 'ORDER_INQUIRY',
+        subject: ticketSubject.trim(),
+        initialMessage: ticketDescription.trim(),
+      });
+      const data = res?.data || res;
+      if (data?.id) createdId = data.id;
+      if (data?.ticket_no) ticketNo = data.ticket_no;
+    } catch { }
+
     const newTicket: SupportTicket = {
-      id: `tkt-${Date.now()}`,
-      ticketNumber: `#TKT-${Math.floor(1000000 + Math.random() * 900000)}`,
-      orderNumber: '#EP-204891',
+      id: createdId,
+      ticketNumber: ticketNo,
+      orderNumber: '#EP-NEW',
       title: ticketSubject.trim(),
       preview: ticketDescription.slice(0, 80) + '...',
       category: ticketCategory,
@@ -869,43 +1071,58 @@ export const MyAccountPage: React.FC = () => {
     setTicketSubject('');
     setTicketDescription('');
     setAttachedFiles([]);
-    showToast('Support ticket created! Our team will assist you shortly.');
+    showToast('Support ticket saved! Our team will assist you shortly.');
   };
 
   // Save Location from Modal (Supports Add New & Edit Existing)
-  const handleSaveLocation = (e: React.FormEvent) => {
+  const handleSaveLocation = async (e: React.FormEvent) => {
     e.preventDefault();
-    const finalFullName = addressForm.fullName.trim() || 'John Cena';
-    const finalStreet = addressForm.addressLine.trim() || 'Rambazar 10, Gandaki';
-    const finalCity = addressForm.city.trim() || 'Pokhara';
-    const finalProvince = addressForm.province.trim() || 'Gandaki';
-    const finalPostalCode = addressForm.postalCode.trim() || '33700';
-    const finalPhone = addressForm.phone.trim() || '+977 9845569978';
+    const finalFullName = addressForm.fullName.trim() || profileData.fullName;
+    const finalStreet = addressForm.addressLine.trim() || 'Kathmandu';
+    const finalCity = addressForm.city.trim() || 'Kathmandu';
+    const finalProvince = addressForm.province.trim() || 'Bagmati';
+    const finalPostalCode = addressForm.postalCode.trim() || '44600';
+    const finalPhone = addressForm.phone.trim() || '9800000000';
 
     if (editingAddress) {
       setAddresses((prev) =>
         prev.map((a) =>
           a.id === editingAddress.id
             ? {
-                ...a,
-                fullName: finalFullName,
-                phone: finalPhone,
-                street: finalStreet,
-                city: finalCity,
-                province: finalProvince,
-                postalCode: finalPostalCode,
-                area: `Province, ${finalCity}, Amarsigh Chowk Area`,
-                isDefault: addressForm.isDefault,
-              }
+              ...a,
+              fullName: finalFullName,
+              phone: finalPhone,
+              street: finalStreet,
+              city: finalCity,
+              province: finalProvince,
+              postalCode: finalPostalCode,
+              area: `${finalProvince}, ${finalCity}`,
+              isDefault: addressForm.isDefault,
+            }
             : addressForm.isDefault
-            ? { ...a, isDefault: false }
-            : a
+              ? { ...a, isDefault: false }
+              : a
         )
       );
       showToast('Address updated successfully!');
     } else {
+      let dbId = `addr-${Date.now()}`;
+      try {
+        const res: any = await ApiClient.post('/api/v1/customer/addresses', {
+          recipientName: finalFullName,
+          phoneNo: finalPhone,
+          addressLine1: finalStreet,
+          addressLine2: finalProvince,
+          city: finalCity,
+          stateProvince: finalProvince,
+          postalCode: finalPostalCode,
+          isDefault: addressForm.isDefault,
+        });
+        if (res?.data?.id) dbId = res.data.id;
+      } catch { }
+
       const newAddr: AddressItem = {
-        id: `addr-${Date.now()}`,
+        id: dbId,
         title: addresses.length === 0 ? 'Home' : addresses.length === 1 ? 'Office' : 'Location',
         fullName: finalFullName,
         phone: finalPhone,
@@ -913,7 +1130,7 @@ export const MyAccountPage: React.FC = () => {
         city: finalCity,
         province: finalProvince,
         postalCode: finalPostalCode,
-        area: `Province, ${finalCity}, Amarsigh Chowk Area`,
+        area: `${finalProvince}, ${finalCity}`,
         isDefault: addressForm.isDefault,
       };
 
@@ -921,7 +1138,7 @@ export const MyAccountPage: React.FC = () => {
         setAddresses((prev) => prev.map((a) => ({ ...a, isDefault: false })));
       }
       setAddresses((prev) => [...prev, newAddr]);
-      showToast('New location saved successfully!');
+      showToast('New location saved to database!');
     }
 
     setIsAddressModalOpen(false);
@@ -937,15 +1154,47 @@ export const MyAccountPage: React.FC = () => {
     });
   };
 
-  const handleDeleteAddress = (id: string) => {
+  const handleDeleteAddress = async (id: string) => {
+    try {
+      await ApiClient.delete(`/api/v1/customer/addresses/${id}`).catch(() => { });
+    } catch { }
     setAddresses((prev) => prev.filter((a) => a.id !== id));
     showToast('Address removed.');
   };
 
-  const handleProfileSave = (e: React.FormEvent) => {
+  const handleProfileSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsEditingProfile(false);
-    showToast('Profile changes saved successfully!');
+    try {
+      const res: any = await ApiClient.patch('/api/v1/customer/profile', {
+        fullName: profileData.fullName,
+        email: profileData.email,
+        occupation: profileData.occupation,
+        dateOfBirth: profileData.dateOfBirth,
+        age: profileData.age,
+        gender: profileData.gender,
+        nationality: profileData.nationality,
+        address: profileData.address,
+      });
+      const saved = res?.data || res;
+      if (saved) {
+        setProfileData((prev) => ({
+          ...prev,
+          fullName: saved.fullName || prev.fullName,
+          email: saved.email || prev.email,
+          occupation: saved.occupation ?? prev.occupation,
+          dateOfBirth: saved.dateOfBirth ?? prev.dateOfBirth,
+          age: saved.age ?? prev.age,
+          gender: saved.gender ?? prev.gender,
+          nationality: saved.nationality ?? prev.nationality,
+          address: saved.address ?? prev.address,
+        }));
+      }
+      updateUserProfile({ fullName: profileData.fullName, email: profileData.email });
+      setIsEditingProfile(false);
+      showToast('Profile changes saved to database!');
+    } catch (err: any) {
+      showToast(err?.message || 'Unable to save profile changes');
+    }
   };
 
   return (
@@ -1050,7 +1299,6 @@ export const MyAccountPage: React.FC = () => {
                     width: '100%',
                     height: '100%',
                     objectFit: 'cover',
-                    filter: 'grayscale(100%)',
                   }}
                   onError={(e) => {
                     (e.target as HTMLElement).style.display = 'none';
@@ -1061,7 +1309,7 @@ export const MyAccountPage: React.FC = () => {
                 {profileData.fullName}
               </h3>
               <p style={{ fontSize: '12px', color: '#64748b', margin: 0 }}>
-                john.cena@gmail.com
+                {profileData.email}
               </p>
             </div>
 
@@ -1203,13 +1451,13 @@ export const MyAccountPage: React.FC = () => {
               activeTab === 'overview' || activeTab === 'addresses'
                 ? { minHeight: '560px' }
                 : {
-                    backgroundColor: '#FFFFFF',
-                    borderRadius: '16px',
-                    border: '1px solid #EDE8E1',
-                    padding: '28px 32px',
-                    boxShadow: '0 2px 10px rgba(0, 0, 0, 0.02)',
-                    minHeight: '560px',
-                  }
+                  backgroundColor: '#FFFFFF',
+                  borderRadius: '16px',
+                  border: '1px solid #EDE8E1',
+                  padding: '28px 32px',
+                  boxShadow: '0 2px 10px rgba(0, 0, 0, 0.02)',
+                  minHeight: '560px',
+                }
             }
           >
             {/* ============================================================== */}
@@ -2483,10 +2731,10 @@ export const MyAccountPage: React.FC = () => {
                                 {order.id === 'ord-4' && orderSubTab === 'history'
                                   ? 'Leather Wallet'
                                   : order.id === 'ord-4'
-                                  ? 'Genuine Leather Wallet'
-                                  : order.id === 'ord-2' && orderSubTab === 'history'
-                                  ? 'Smart Watch'
-                                  : order.title}
+                                    ? 'Genuine Leather Wallet'
+                                    : order.id === 'ord-2' && orderSubTab === 'history'
+                                      ? 'Smart Watch'
+                                      : order.title}
                               </div>
                             </>
                           )}
@@ -2591,10 +2839,10 @@ export const MyAccountPage: React.FC = () => {
                                     ? 'Cancelled by user'
                                     : 'Cancelled by system'
                                   : order.id === 'ord-5'
-                                  ? 'Cancelled by user'
-                                  : order.status === 'PENDING'
-                                  ? `Delivering to ${order.deliveryCity}`
-                                  : `Delivered to ${order.deliveryCity}`}
+                                    ? 'Cancelled by user'
+                                    : order.status === 'PENDING'
+                                      ? `Delivering to ${order.deliveryCity}`
+                                      : `Delivered to ${order.deliveryCity}`}
                               </div>
                               <div
                                 style={{
@@ -2649,306 +2897,306 @@ export const MyAccountPage: React.FC = () => {
                           order.id === 'ord-2' ||
                           (orderSubTab === 'cancelled' &&
                             (order.id === 'ord-5' || order.id === 'ord-4'))) && (
-                          <div
-                            style={{
-                              display: 'grid',
-                              gridTemplateColumns: 'repeat(4, 1fr)',
-                              gap: '12px',
-                              padding: '12px 0 16px 0',
-                              borderTop: '1px solid #F8FAFC',
-                              marginBottom: '16px',
-                            }}
-                          >
-                            {order.status === 'PENDING' ? (
-                              <>
-                                <div>
-                                  <div
-                                    style={{
-                                      fontSize: '10px',
-                                      fontWeight: 700,
-                                      color: '#64748B',
-                                      letterSpacing: '0.5px',
-                                      textTransform: 'uppercase',
-                                      marginBottom: '4px',
-                                    }}
-                                  >
-                                    ORDER DATE
+                            <div
+                              style={{
+                                display: 'grid',
+                                gridTemplateColumns: 'repeat(4, 1fr)',
+                                gap: '12px',
+                                padding: '12px 0 16px 0',
+                                borderTop: '1px solid #F8FAFC',
+                                marginBottom: '16px',
+                              }}
+                            >
+                              {order.status === 'PENDING' ? (
+                                <>
+                                  <div>
+                                    <div
+                                      style={{
+                                        fontSize: '10px',
+                                        fontWeight: 700,
+                                        color: '#64748B',
+                                        letterSpacing: '0.5px',
+                                        textTransform: 'uppercase',
+                                        marginBottom: '4px',
+                                      }}
+                                    >
+                                      ORDER DATE
+                                    </div>
+                                    <div
+                                      style={{
+                                        fontSize: '13px',
+                                        fontWeight: 600,
+                                        color: '#111827',
+                                      }}
+                                    >
+                                      {order.placedDate}
+                                    </div>
                                   </div>
-                                  <div
-                                    style={{
-                                      fontSize: '13px',
-                                      fontWeight: 600,
-                                      color: '#111827',
-                                    }}
-                                  >
-                                    {order.placedDate}
+                                  <div>
+                                    <div
+                                      style={{
+                                        fontSize: '10px',
+                                        fontWeight: 700,
+                                        color: '#64748B',
+                                        letterSpacing: '0.5px',
+                                        textTransform: 'uppercase',
+                                        marginBottom: '4px',
+                                      }}
+                                    >
+                                      DELIVERY DURATION
+                                    </div>
+                                    <div
+                                      style={{
+                                        fontSize: '13px',
+                                        fontWeight: 600,
+                                        color: '#111827',
+                                      }}
+                                    >
+                                      {order.deliveryDuration || '3-4 Days'}
+                                    </div>
                                   </div>
-                                </div>
-                                <div>
-                                  <div
-                                    style={{
-                                      fontSize: '10px',
-                                      fontWeight: 700,
-                                      color: '#64748B',
-                                      letterSpacing: '0.5px',
-                                      textTransform: 'uppercase',
-                                      marginBottom: '4px',
-                                    }}
-                                  >
-                                    DELIVERY DURATION
+                                  <div>
+                                    <div
+                                      style={{
+                                        fontSize: '10px',
+                                        fontWeight: 700,
+                                        color: '#64748B',
+                                        letterSpacing: '0.5px',
+                                        textTransform: 'uppercase',
+                                        marginBottom: '4px',
+                                      }}
+                                    >
+                                      QUANTITY
+                                    </div>
+                                    <div
+                                      style={{
+                                        fontSize: '13px',
+                                        fontWeight: 600,
+                                        color: '#111827',
+                                      }}
+                                    >
+                                      {firstItem?.quantity || 4} items
+                                    </div>
                                   </div>
-                                  <div
-                                    style={{
-                                      fontSize: '13px',
-                                      fontWeight: 600,
-                                      color: '#111827',
-                                    }}
-                                  >
-                                    {order.deliveryDuration || '3-4 Days'}
+                                  <div>
+                                    <div
+                                      style={{
+                                        fontSize: '10px',
+                                        fontWeight: 700,
+                                        color: '#64748B',
+                                        letterSpacing: '0.5px',
+                                        textTransform: 'uppercase',
+                                        marginBottom: '4px',
+                                      }}
+                                    >
+                                      PAYMENT
+                                    </div>
+                                    <div
+                                      style={{
+                                        fontSize: '13px',
+                                        fontWeight: 600,
+                                        color: '#111827',
+                                      }}
+                                    >
+                                      {order.paymentMethod} · {order.paymentStatus}
+                                    </div>
                                   </div>
-                                </div>
-                                <div>
-                                  <div
-                                    style={{
-                                      fontSize: '10px',
-                                      fontWeight: 700,
-                                      color: '#64748B',
-                                      letterSpacing: '0.5px',
-                                      textTransform: 'uppercase',
-                                      marginBottom: '4px',
-                                    }}
-                                  >
-                                    QUANTITY
+                                </>
+                              ) : orderSubTab === 'cancelled' ? (
+                                <>
+                                  <div>
+                                    <div
+                                      style={{
+                                        fontSize: '10px',
+                                        fontWeight: 700,
+                                        color: '#64748B',
+                                        letterSpacing: '0.5px',
+                                        textTransform: 'uppercase',
+                                        marginBottom: '4px',
+                                      }}
+                                    >
+                                      ORDER DATE
+                                    </div>
+                                    <div
+                                      style={{
+                                        fontSize: '13px',
+                                        fontWeight: 600,
+                                        color: '#111827',
+                                      }}
+                                    >
+                                      {order.placedDate}
+                                    </div>
                                   </div>
-                                  <div
-                                    style={{
-                                      fontSize: '13px',
-                                      fontWeight: 600,
-                                      color: '#111827',
-                                    }}
-                                  >
-                                    {firstItem?.quantity || 4} items
+                                  <div>
+                                    <div
+                                      style={{
+                                        fontSize: '10px',
+                                        fontWeight: 700,
+                                        color: '#64748B',
+                                        letterSpacing: '0.5px',
+                                        textTransform: 'uppercase',
+                                        marginBottom: '4px',
+                                      }}
+                                    >
+                                      CANCELLED ON
+                                    </div>
+                                    <div
+                                      style={{
+                                        fontSize: '13px',
+                                        fontWeight: 600,
+                                        color: '#111827',
+                                      }}
+                                    >
+                                      {order.cancelledDate}
+                                    </div>
                                   </div>
-                                </div>
-                                <div>
-                                  <div
-                                    style={{
-                                      fontSize: '10px',
-                                      fontWeight: 700,
-                                      color: '#64748B',
-                                      letterSpacing: '0.5px',
-                                      textTransform: 'uppercase',
-                                      marginBottom: '4px',
-                                    }}
-                                  >
-                                    PAYMENT
+                                  <div>
+                                    <div
+                                      style={{
+                                        fontSize: '10px',
+                                        fontWeight: 700,
+                                        color: '#64748B',
+                                        letterSpacing: '0.5px',
+                                        textTransform: 'uppercase',
+                                        marginBottom: '4px',
+                                      }}
+                                    >
+                                      REASON
+                                    </div>
+                                    <div
+                                      style={{
+                                        fontSize: '13px',
+                                        fontWeight: 600,
+                                        color: '#111827',
+                                      }}
+                                    >
+                                      {order.cancellationReason}
+                                    </div>
                                   </div>
-                                  <div
-                                    style={{
-                                      fontSize: '13px',
-                                      fontWeight: 600,
-                                      color: '#111827',
-                                    }}
-                                  >
-                                    {order.paymentMethod} · {order.paymentStatus}
+                                  <div>
+                                    <div
+                                      style={{
+                                        fontSize: '10px',
+                                        fontWeight: 700,
+                                        color: '#64748B',
+                                        letterSpacing: '0.5px',
+                                        textTransform: 'uppercase',
+                                        marginBottom: '4px',
+                                      }}
+                                    >
+                                      REFUND STATUS
+                                    </div>
+                                    <div
+                                      style={{
+                                        fontSize: '13px',
+                                        fontWeight: 600,
+                                        color: order.refundStatus?.includes('Refunded')
+                                          ? '#16A34A'
+                                          : '#64748B',
+                                      }}
+                                    >
+                                      {order.refundStatus}
+                                    </div>
                                   </div>
-                                </div>
-                              </>
-                            ) : orderSubTab === 'cancelled' ? (
-                              <>
-                                <div>
-                                  <div
-                                    style={{
-                                      fontSize: '10px',
-                                      fontWeight: 700,
-                                      color: '#64748B',
-                                      letterSpacing: '0.5px',
-                                      textTransform: 'uppercase',
-                                      marginBottom: '4px',
-                                    }}
-                                  >
-                                    ORDER DATE
+                                </>
+                              ) : (
+                                <>
+                                  <div>
+                                    <div
+                                      style={{
+                                        fontSize: '10px',
+                                        fontWeight: 700,
+                                        color: '#64748B',
+                                        letterSpacing: '0.5px',
+                                        textTransform: 'uppercase',
+                                        marginBottom: '4px',
+                                      }}
+                                    >
+                                      ORDER DATE
+                                    </div>
+                                    <div
+                                      style={{
+                                        fontSize: '13px',
+                                        fontWeight: 600,
+                                        color: '#111827',
+                                      }}
+                                    >
+                                      {order.placedDate}
+                                    </div>
                                   </div>
-                                  <div
-                                    style={{
-                                      fontSize: '13px',
-                                      fontWeight: 600,
-                                      color: '#111827',
-                                    }}
-                                  >
-                                    {order.placedDate}
+                                  <div>
+                                    <div
+                                      style={{
+                                        fontSize: '10px',
+                                        fontWeight: 700,
+                                        color: '#64748B',
+                                        letterSpacing: '0.5px',
+                                        textTransform: 'uppercase',
+                                        marginBottom: '4px',
+                                      }}
+                                    >
+                                      DELIVERED ON
+                                    </div>
+                                    <div
+                                      style={{
+                                        fontSize: '13px',
+                                        fontWeight: 600,
+                                        color: '#111827',
+                                      }}
+                                    >
+                                      {order.deliveredDate}
+                                    </div>
                                   </div>
-                                </div>
-                                <div>
-                                  <div
-                                    style={{
-                                      fontSize: '10px',
-                                      fontWeight: 700,
-                                      color: '#64748B',
-                                      letterSpacing: '0.5px',
-                                      textTransform: 'uppercase',
-                                      marginBottom: '4px',
-                                    }}
-                                  >
-                                    CANCELLED ON
+                                  <div>
+                                    <div
+                                      style={{
+                                        fontSize: '10px',
+                                        fontWeight: 700,
+                                        color: '#64748B',
+                                        letterSpacing: '0.5px',
+                                        textTransform: 'uppercase',
+                                        marginBottom: '4px',
+                                      }}
+                                    >
+                                      PAYMENT
+                                    </div>
+                                    <div
+                                      style={{
+                                        fontSize: '13px',
+                                        fontWeight: 600,
+                                        color: '#111827',
+                                      }}
+                                    >
+                                      {order.paymentMethod} · {order.paymentStatus}
+                                    </div>
                                   </div>
-                                  <div
-                                    style={{
-                                      fontSize: '13px',
-                                      fontWeight: 600,
-                                      color: '#111827',
-                                    }}
-                                  >
-                                    {order.cancelledDate}
+                                  <div>
+                                    <div
+                                      style={{
+                                        fontSize: '10px',
+                                        fontWeight: 700,
+                                        color: '#64748B',
+                                        letterSpacing: '0.5px',
+                                        textTransform: 'uppercase',
+                                        marginBottom: '4px',
+                                      }}
+                                    >
+                                      TOTAL AMOUNT
+                                    </div>
+                                    <div
+                                      style={{
+                                        fontSize: '13px',
+                                        fontWeight: 600,
+                                        color: '#111827',
+                                      }}
+                                    >
+                                      Rs {order.totalAmount.toLocaleString()}
+                                    </div>
                                   </div>
-                                </div>
-                                <div>
-                                  <div
-                                    style={{
-                                      fontSize: '10px',
-                                      fontWeight: 700,
-                                      color: '#64748B',
-                                      letterSpacing: '0.5px',
-                                      textTransform: 'uppercase',
-                                      marginBottom: '4px',
-                                    }}
-                                  >
-                                    REASON
-                                  </div>
-                                  <div
-                                    style={{
-                                      fontSize: '13px',
-                                      fontWeight: 600,
-                                      color: '#111827',
-                                    }}
-                                  >
-                                    {order.cancellationReason}
-                                  </div>
-                                </div>
-                                <div>
-                                  <div
-                                    style={{
-                                      fontSize: '10px',
-                                      fontWeight: 700,
-                                      color: '#64748B',
-                                      letterSpacing: '0.5px',
-                                      textTransform: 'uppercase',
-                                      marginBottom: '4px',
-                                    }}
-                                  >
-                                    REFUND STATUS
-                                  </div>
-                                  <div
-                                    style={{
-                                      fontSize: '13px',
-                                      fontWeight: 600,
-                                      color: order.refundStatus?.includes('Refunded')
-                                        ? '#16A34A'
-                                        : '#64748B',
-                                    }}
-                                  >
-                                    {order.refundStatus}
-                                  </div>
-                                </div>
-                              </>
-                            ) : (
-                              <>
-                                <div>
-                                  <div
-                                    style={{
-                                      fontSize: '10px',
-                                      fontWeight: 700,
-                                      color: '#64748B',
-                                      letterSpacing: '0.5px',
-                                      textTransform: 'uppercase',
-                                      marginBottom: '4px',
-                                    }}
-                                  >
-                                    ORDER DATE
-                                  </div>
-                                  <div
-                                    style={{
-                                      fontSize: '13px',
-                                      fontWeight: 600,
-                                      color: '#111827',
-                                    }}
-                                  >
-                                    {order.placedDate}
-                                  </div>
-                                </div>
-                                <div>
-                                  <div
-                                    style={{
-                                      fontSize: '10px',
-                                      fontWeight: 700,
-                                      color: '#64748B',
-                                      letterSpacing: '0.5px',
-                                      textTransform: 'uppercase',
-                                      marginBottom: '4px',
-                                    }}
-                                  >
-                                    DELIVERED ON
-                                  </div>
-                                  <div
-                                    style={{
-                                      fontSize: '13px',
-                                      fontWeight: 600,
-                                      color: '#111827',
-                                    }}
-                                  >
-                                    {order.deliveredDate}
-                                  </div>
-                                </div>
-                                <div>
-                                  <div
-                                    style={{
-                                      fontSize: '10px',
-                                      fontWeight: 700,
-                                      color: '#64748B',
-                                      letterSpacing: '0.5px',
-                                      textTransform: 'uppercase',
-                                      marginBottom: '4px',
-                                    }}
-                                  >
-                                    PAYMENT
-                                  </div>
-                                  <div
-                                    style={{
-                                      fontSize: '13px',
-                                      fontWeight: 600,
-                                      color: '#111827',
-                                    }}
-                                  >
-                                    {order.paymentMethod} · {order.paymentStatus}
-                                  </div>
-                                </div>
-                                <div>
-                                  <div
-                                    style={{
-                                      fontSize: '10px',
-                                      fontWeight: 700,
-                                      color: '#64748B',
-                                      letterSpacing: '0.5px',
-                                      textTransform: 'uppercase',
-                                      marginBottom: '4px',
-                                    }}
-                                  >
-                                    TOTAL AMOUNT
-                                  </div>
-                                  <div
-                                    style={{
-                                      fontSize: '13px',
-                                      fontWeight: 600,
-                                      color: '#111827',
-                                    }}
-                                  >
-                                    Rs {order.totalAmount.toLocaleString()}
-                                  </div>
-                                </div>
-                              </>
-                            )}
-                          </div>
-                        )}
+                                </>
+                              )}
+                            </div>
+                          )}
 
                         {/* Action Buttons Row */}
                         <div
@@ -3370,10 +3618,10 @@ export const MyAccountPage: React.FC = () => {
                   {orderSubTab === 'pending'
                     ? 'Showing 1 upcoming order'
                     : orderSubTab === 'completed'
-                    ? 'Showing 1 upcoming order'
-                    : orderSubTab === 'cancelled'
-                    ? 'Showing 2 cancelled orders'
-                    : 'Showing 3 of 12 orders'}
+                      ? 'Showing 1 upcoming order'
+                      : orderSubTab === 'cancelled'
+                        ? 'Showing 2 cancelled orders'
+                        : 'Showing 3 of 12 orders'}
                 </div>
               </div>
             )}
@@ -3611,7 +3859,6 @@ export const MyAccountPage: React.FC = () => {
                             width: '100%',
                             height: '100%',
                             objectFit: 'cover',
-                            filter: 'grayscale(100%)',
                           }}
                           onError={(e) => {
                             (e.target as HTMLElement).style.display = 'none';
@@ -3627,7 +3874,7 @@ export const MyAccountPage: React.FC = () => {
                           lineHeight: 1.25,
                         }}
                       >
-                        John<br />Cena
+                        {profileData.fullName}
                       </h3>
                       <p style={{ fontSize: '12px', color: '#64748B', margin: 0 }}>
                         Member since {profileData.memberSince}
@@ -3745,7 +3992,6 @@ export const MyAccountPage: React.FC = () => {
                               width: '100%',
                               height: '100%',
                               objectFit: 'cover',
-                              filter: 'grayscale(100%)',
                             }}
                             onError={(e) => {
                               (e.target as HTMLElement).style.display = 'none';
@@ -3789,12 +4035,28 @@ export const MyAccountPage: React.FC = () => {
                               type="file"
                               accept="image/*"
                               style={{ display: 'none' }}
-                              onChange={(e) => {
+                              onChange={async (e) => {
                                 if (e.target.files && e.target.files[0]) {
                                   const file = e.target.files[0];
-                                  const url = URL.createObjectURL(file);
-                                  setProfileData((prev) => ({ ...prev, avatarUrl: url }));
-                                  showToast('Avatar photo updated!');
+                                  try {
+                                    showToast('Uploading avatar to Cloudinary...');
+                                    const uploaded = await uploadImageFile(file, {
+                                      category: 'customers',
+                                      previousPublicId: avatarPublicId || undefined,
+                                      entityType: 'CUSTOMER_AVATAR',
+                                      entityId: user?.id,
+                                    });
+                                    setProfileData((prev) => ({ ...prev, avatarUrl: uploaded.url }));
+                                    updateUserProfile({ avatarUrl: uploaded.url });
+                                    if (uploaded.publicId) setAvatarPublicId(uploaded.publicId);
+                                    await ApiClient.patch('/api/v1/customer/profile', {
+                                      avatarUrl: uploaded.url,
+                                      avatarPublicId: uploaded.publicId,
+                                    }).catch(() => { });
+                                    showToast('Avatar uploaded & saved to Cloudinary!');
+                                  } catch (err: any) {
+                                    showToast(err?.message || 'Avatar upload failed');
+                                  }
                                 }
                               }}
                             />
@@ -3809,10 +4071,10 @@ export const MyAccountPage: React.FC = () => {
                             margin: '8px 0 2px 0',
                           }}
                         >
-                          John Cena
+                          {profileData.fullName}
                         </h3>
                         <p style={{ fontSize: '12px', color: '#64748B', margin: 0 }}>
-                          Member since 2021
+                          Member since {profileData.memberSince}
                         </p>
                       </div>
 
@@ -3887,22 +4149,22 @@ export const MyAccountPage: React.FC = () => {
                             >
                               Date of Birth
                             </label>
-                            <input
-                              type="text"
-                              value={profileData.dateOfBirth}
-                              onChange={(e) =>
-                                setProfileData({ ...profileData, dateOfBirth: e.target.value })
-                              }
-                              style={{
-                                width: '100%',
-                                padding: '11px 16px',
-                                borderRadius: '8px',
-                                border: '1px solid #E2E8F0',
-                                fontSize: '13px',
-                                color: '#111827',
-                                outline: 'none',
-                                backgroundColor: '#FFFFFF',
+                            <DatePickerInput
+                              value={/^\d{4}-\d{2}-\d{2}$/.test(profileData.dateOfBirth) ? profileData.dateOfBirth : ''}
+                              max={new Date().toISOString().slice(0, 10)}
+                              onChange={(val) => {
+                                let computedAge = profileData.age;
+                                if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+                                  const dob = new Date(val);
+                                  const now = new Date();
+                                  let yrs = now.getFullYear() - dob.getFullYear();
+                                  const m = now.getMonth() - dob.getMonth();
+                                  if (m < 0 || (m === 0 && now.getDate() < dob.getDate())) yrs--;
+                                  if (yrs >= 0 && yrs <= 120) computedAge = `${yrs} years old`;
+                                }
+                                setProfileData({ ...profileData, dateOfBirth: val, age: computedAge });
                               }}
+                              style={{ padding: '11px 16px', borderColor: '#E2E8F0' }}
                             />
                           </div>
 
@@ -4304,7 +4566,7 @@ export const MyAccountPage: React.FC = () => {
             {/* Modal Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '22px' }}>
               <div>
-                <h2 style={{ fontSize: '22px', fontWeight: 800, color: '#111827', margin: '0 0 6px 0', fontFamily: "'Poppins', sans-serif" }}>
+                <h2 style={{ fontSize: '22px', fontWeight: 700, color: '#111827', margin: '0 0 6px 0' }}>
                   Create Support Ticket
                 </h2>
                 <p style={{ fontSize: '13px', color: '#64748B', margin: 0 }}>

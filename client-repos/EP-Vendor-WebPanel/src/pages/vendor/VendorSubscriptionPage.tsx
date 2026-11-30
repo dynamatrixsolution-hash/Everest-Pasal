@@ -1,32 +1,80 @@
 // ==============================================================================
 // EVEREST PASAL - VENDOR SUBSCRIPTION & MARKETPLACE PLAN
-// Merchant plan tiers, commission rates, billing cycle, and feature entitlements
+// Connected to /api/v1/vendor/subscription (PostgreSQL 18 persistent plan state)
 // ==============================================================================
 
-import React, { useState } from 'react';
-import { CreditCard, CheckCircle2, ShieldCheck, Sparkles } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { ApiClient } from '../../api/client.js';
+import { openExportDialog } from '../../utils/documentExport.js';
+import { CreditCard, CheckCircle2, Download } from 'lucide-react';
 
 export const VendorSubscriptionPage: React.FC = () => {
   const [currentTier, setCurrentTier] = useState<'STARTER' | 'GROWTH' | 'ENTERPRISE'>('GROWTH');
+  const [validUntil, setValidUntil] = useState<string>('2083 Ashoj 15 (October 1, 2026)');
+  const [saving, setSaving] = useState<boolean>(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const handleSwitchPlan = (tier: 'STARTER' | 'GROWTH' | 'ENTERPRISE') => {
-    setCurrentTier(tier);
-    setSuccessMsg(`Your merchant plan has been updated to ${tier === 'STARTER' ? 'Starter Artisan' : tier === 'GROWTH' ? 'Growth Merchant' : 'Enterprise Hub'}.`);
-    setTimeout(() => setSuccessMsg(null), 3500);
+  useEffect(() => {
+    ApiClient.get<any>('/api/v1/vendor/subscription')
+      .then((res: any) => {
+        const plan = res?.data || res;
+        if (plan?.currentTier) setCurrentTier(plan.currentTier);
+        if (plan?.validUntil) setValidUntil(plan.validUntil);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSwitchPlan = async (tier: 'STARTER' | 'GROWTH' | 'ENTERPRISE') => {
+    try {
+      setSaving(true);
+      const res = await ApiClient.post<any>('/api/v1/vendor/subscription/switch', { tier });
+      const plan = res?.data || res;
+      setCurrentTier(plan?.currentTier || tier);
+      setSuccessMsg(
+        `Your merchant plan has been updated to ${
+          tier === 'STARTER' ? 'Starter Artisan' : tier === 'GROWTH' ? 'Growth Merchant' : 'Enterprise Hub'
+        } and persisted to PostgreSQL.`
+      );
+      setTimeout(() => setSuccessMsg(null), 3500);
+    } catch (err: any) {
+      setSuccessMsg(err?.message || 'Failed to switch plan');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleExportStatement = () => {
+    openExportDialog({
+      filename: 'Everest-Pasal-Merchant-Subscription-Statement',
+      title: 'Merchant Subscription & Commission Entitlements',
+      headers: ['Plan Tier', 'Monthly Fee (NPR)', 'Marketplace Take Rate', 'Payout Cycle', 'Status'],
+      rows: [
+        ['Starter Artisan', 1499, '5.0%', 'Standard (T+3)', currentTier === 'STARTER' ? 'ACTIVE' : 'Available'],
+        ['Growth Merchant', 4999, '3.5%', 'Fast Next-Day (T+1)', currentTier === 'GROWTH' ? 'ACTIVE' : 'Available'],
+        ['Enterprise Hub', 14999, '2.0%', 'Same-Day Instant', currentTier === 'ENTERPRISE' ? 'ACTIVE' : 'Available'],
+      ],
+    });
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <h1 style={{ fontSize: '22px', fontWeight: 800, color: '#04382c', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <h1 style={{ fontSize: '22px', fontWeight: 800, color: '#04382c', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
             <CreditCard size={22} color="#0B4EA2" /> Merchant Subscription & Tier
           </h1>
-          <p style={{ fontSize: '13px', color: '#64748b', marginTop: '2px' }}>
+          <p style={{ fontSize: '13px', color: '#64748b', marginTop: '4px', marginBottom: 0 }}>
             Everest Pasal marketplace tier, platform commission rates, and API quotas
           </p>
         </div>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={handleExportStatement}
+          style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+        >
+          <Download size={15} /> Export Plan Invoice
+        </button>
       </div>
 
       {successMsg && (
@@ -51,11 +99,11 @@ export const VendorSubscriptionPage: React.FC = () => {
             <span style={{ backgroundColor: '#10b981', color: '#ffffff', fontSize: '11px', fontWeight: 800, padding: '4px 10px', borderRadius: '20px' }}>
               CURRENT ACTIVE PLAN
             </span>
-            <h2 style={{ fontSize: '24px', fontWeight: 800, marginTop: '8px', color: '#ffffff' }}>
+            <h2 style={{ fontSize: '24px', fontWeight: 800, marginTop: '8px', color: '#ffffff', marginBottom: '4px' }}>
               {currentTier === 'STARTER' ? 'Starter Artisan Tier' : currentTier === 'GROWTH' ? 'Growth Merchant Tier' : 'Enterprise Hub Tier'}
             </h2>
-            <p style={{ fontSize: '13px', color: '#bfdbfe', marginTop: '4px' }}>
-              Valid until <strong>2083 Ashoj 15 (October 1, 2026)</strong> • Auto-renew active
+            <p style={{ fontSize: '13px', color: '#bfdbfe', margin: 0 }}>
+              Valid until <strong>{validUntil}</strong> • Auto-renew active
             </p>
           </div>
           <div style={{ textAlign: 'right' }}>
@@ -91,9 +139,10 @@ export const VendorSubscriptionPage: React.FC = () => {
             </ul>
           </div>
           <button
+            type="button"
             className={`btn ${currentTier === 'STARTER' ? 'btn-primary' : 'btn-secondary'}`}
             style={{ marginTop: '16px', backgroundColor: currentTier === 'STARTER' ? '#0B4EA2' : undefined }}
-            disabled={currentTier === 'STARTER'}
+            disabled={currentTier === 'STARTER' || saving}
             onClick={() => handleSwitchPlan('STARTER')}
           >
             {currentTier === 'STARTER' ? 'Current Plan' : 'Switch to Starter'}
@@ -113,9 +162,10 @@ export const VendorSubscriptionPage: React.FC = () => {
             </ul>
           </div>
           <button
+            type="button"
             className="btn btn-primary"
             style={{ marginTop: '16px', backgroundColor: currentTier === 'GROWTH' ? '#04382c' : '#0B4EA2' }}
-            disabled={currentTier === 'GROWTH'}
+            disabled={currentTier === 'GROWTH' || saving}
             onClick={() => handleSwitchPlan('GROWTH')}
           >
             {currentTier === 'GROWTH' ? 'Current Plan' : 'Switch to Growth'}
@@ -134,9 +184,10 @@ export const VendorSubscriptionPage: React.FC = () => {
             </ul>
           </div>
           <button
+            type="button"
             className={`btn ${currentTier === 'ENTERPRISE' ? 'btn-primary' : 'btn-secondary'}`}
             style={{ marginTop: '16px', backgroundColor: currentTier === 'ENTERPRISE' ? '#0B4EA2' : undefined }}
-            disabled={currentTier === 'ENTERPRISE'}
+            disabled={currentTier === 'ENTERPRISE' || saving}
             onClick={() => handleSwitchPlan('ENTERPRISE')}
           >
             {currentTier === 'ENTERPRISE' ? 'Current Plan' : 'Upgrade to Enterprise'}

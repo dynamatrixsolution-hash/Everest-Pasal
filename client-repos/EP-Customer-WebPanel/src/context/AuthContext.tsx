@@ -15,6 +15,7 @@ export interface UserProfile {
   email: string | null;
   phone: string | null;
   fullName: string;
+  avatarUrl?: string;
   status: string;
   emailVerified?: boolean;
   phoneVerified?: boolean;
@@ -33,6 +34,7 @@ interface AuthContextType {
   verifyOtp: (destination: string, code: string, purpose?: string) => Promise<{ verified: boolean; message: string }>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  updateUserProfile: (patch: Partial<UserProfile>) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -57,6 +59,7 @@ function normalizeUser(rawUser: any): UserProfile {
     email: rawUser.email || null,
     phone: rawUser.phone || rawUser.mobileNo || rawUser.mobile_no || null,
     fullName: rawUser.fullName || rawUser.displayName || rawUser.display_name || (rawUser.email ? rawUser.email.split('@')[0] : 'User'),
+    avatarUrl: rawUser.avatarUrl || rawUser.avatar_url || '',
     status: rawUser.status || 'ACTIVE',
     emailVerified: rawUser.emailVerified ?? true,
     phoneVerified: rawUser.phoneVerified ?? true,
@@ -105,7 +108,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const response = await ApiClient.get<any>('/auth/me');
       const rawUser = response?.user || response?.account || response?.data?.user || response?.data?.account || response;
       if (rawUser && (rawUser.id || rawUser.email || rawUser.fullName || rawUser.displayName || rawUser.display_name)) {
-        persistUser(normalizeUser(rawUser));
+        let resolvedAvatar = rawUser.avatarUrl || rawUser.avatar_url || '';
+        if (!resolvedAvatar) {
+          try {
+            const prof: any = await ApiClient.get('/api/v1/customer/profile');
+            const pData = prof?.data || prof;
+            if (pData?.avatarUrl) resolvedAvatar = pData.avatarUrl;
+          } catch {}
+        }
+        if (!resolvedAvatar) {
+          try {
+            const saved = localStorage.getItem(USER_STORAGE_KEY);
+            const parsed = saved ? JSON.parse(saved) : null;
+            if (parsed?.avatarUrl) resolvedAvatar = parsed.avatarUrl;
+          } catch {}
+        }
+        persistUser(normalizeUser({ ...rawUser, avatarUrl: resolvedAvatar }));
       }
     } catch (err: any) {
       // ONLY clear token if the server explicitly responded with 401 Unauthorized
@@ -208,8 +226,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Ignore network failure on logout
     } finally {
       ApiClient.clearToken();
+      if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+        window.history.pushState({}, '', '/');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+        window.scrollTo(0, 0);
+      }
       persistUser(null);
     }
+  };
+
+  const updateUserProfile = (patch: Partial<UserProfile>) => {
+    setUser((prev) => {
+      const next = prev ? { ...prev, ...patch } : null;
+      try {
+        if (next) {
+          localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(next));
+        }
+      } catch {}
+      return next;
+    });
   };
 
   return (
@@ -225,6 +260,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         verifyOtp,
         logout,
         refreshUser,
+        updateUserProfile,
       }}
     >
       {children}

@@ -3,7 +3,7 @@
 // Multi-step Checkout: Cart Review -> Order Details & Stepper -> Order Confirmation
 // ==============================================================================
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useCart } from '../../context/CartContext.js';
 import { ApiClient } from '../../api/client.js';
 import { useRouter, Link } from '../../router/index.js';
@@ -43,56 +43,23 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   const [editingModal, setEditingModal] = useState<'address' | 'delivery' | 'payment' | null>(null);
   const [tempAddress, setTempAddress] = useState<string>('Kathmandu, Nepal');
 
-  // Dynamic cart items with fallback matching Mockup Image 2
+  // Strictly real cart items from CartContext (no dummy fallback products)
   const displayItems =
     cart && cart.items.length > 0
       ? cart.items.map((it, idx) => ({
           id: it.id || `item-${idx + 1}`,
           title: it.offer.title,
-          tag: it.offer.organization?.tradeName || (idx === 0 ? 'Authentic Nepal' : 'FitLife Store'),
-          description:
-            (it.offer.product as any)?.description ||
-            (idx === 0
-              ? "A classic women's set dress never goes out of style. This is our most premium collection."
-              : 'Track activity, sleep, and heart rate with a lightweight everyday fitness companion.'),
-          unitPrice: Number(it.unitPrice) || (idx === 0 ? 9000 : 3999),
-          comparePrice: Number((it.offer as any)?.compareAtPrice) || 15000,
-          discountBadge: idx === 0 ? '-40%' : '',
+          tag: it.offer.organization?.tradeName || 'Everest Direct',
+          description: (it.offer.product as any)?.description || 'Verified marketplace listing.',
+          unitPrice: Number(it.unitPrice) || 0,
+          comparePrice: Number((it.offer as any)?.compareAtPrice) || 0,
+          discountBadge: '',
           quantity: it.quantity || 1,
-          variantType: idx === 0 ? 'Size' : 'Color',
-          variantValue: idx === 0 ? 'Medium' : 'Black',
-          imageUrl:
-            it.offer.product?.media?.[0]?.url ||
-            (idx === 0 ? '/images/cat_fashion.jpg' : '/images/cat_smartwatch.jpg'),
+          variantType: 'Option',
+          variantValue: 'Standard',
+          imageUrl: it.offer.product?.media?.[0]?.url || '/images/cat_smartwatch.jpg',
         }))
-      : [
-          {
-            id: 'item-1',
-            title: 'Ladies Dress Set',
-            tag: 'Authentic Nepal',
-            description: "A classic women's set dress never goes out of style. This is our most premium collection.",
-            unitPrice: 9000,
-            comparePrice: 15000,
-            discountBadge: '-40%',
-            quantity: 1,
-            variantType: 'Size',
-            variantValue: 'Medium',
-            imageUrl: '/images/cat_fashion.jpg',
-          },
-          {
-            id: 'item-2',
-            title: 'Smart Fitness Band',
-            tag: 'FitLife Store',
-            description: 'Track activity, sleep, and heart rate with a lightweight everyday fitness companion.',
-            unitPrice: 3999,
-            comparePrice: 15000,
-            discountBadge: '',
-            quantity: 1,
-            variantType: 'Color',
-            variantValue: 'Black',
-            imageUrl: '/images/cat_smartwatch.jpg',
-          },
-        ];
+      : [];
 
   // Count selected items
   const selectedCount = Object.keys(selectedItemIds).filter((id) => selectedItemIds[id]).length || 1;
@@ -154,49 +121,37 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
     }
   };
 
-  // Recommendations "Just for you" (Image 2 Bottom - 4 exact items)
-  const recommendations = [
-    {
-      id: 'rec-1',
-      name: 'Wireless Earbuds Pro',
-      seller: 'AEROTECH NEPAL',
-      price: 4500,
-      comparePrice: 6000,
-      discountBadge: '25% OFF',
-      rating: 4.8,
-      imageUrl: '/images/cat_earbuds.jpg',
-    },
-    {
-      id: 'rec-2',
-      name: 'Himalayan Coffee Blend',
-      seller: 'HIMALAYAN BREWS',
-      price: 1200,
-      comparePrice: 0,
-      discountBadge: '',
-      rating: 4.9,
-      imageUrl: '/images/cat_coffee.jpg',
-    },
-    {
-      id: 'rec-3',
-      name: 'Silk Dhaka Topi',
-      seller: 'HERITAGE WEAVES',
-      price: 2800,
-      comparePrice: 3500,
-      discountBadge: '20% OFF',
-      rating: 4.7,
-      imageUrl: '/images/product_dhaka_topi.jpg',
-    },
-    {
-      id: 'rec-4',
-      name: 'Smart Fitness Band',
-      seller: 'FITLIFE STORE',
-      price: 3999,
-      comparePrice: 0,
-      discountBadge: '',
-      rating: 4.5,
-      imageUrl: '/images/cat_smartwatch.jpg',
-    },
-  ];
+  // Dynamic recommendations sourced from Admin & Vendor PostgreSQL listings
+  const [recommendations, setRecommendations] = useState<Array<{
+    id: string;
+    name: string;
+    seller: string;
+    price: number;
+    comparePrice: number;
+    discountBadge: string;
+    rating: number;
+    imageUrl: string;
+  }>>([]);
+
+  useEffect(() => {
+    ApiClient.get<any>('/api/v1/products?limit=4&sortBy=newest')
+      .then((res) => {
+        const list = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : (Array.isArray(res?.products) ? res.products : []));
+        setRecommendations(
+          list.slice(0, 4).map((p: any) => ({
+            id: p.id,
+            name: p.name || 'Product',
+            seller: (p.seller || p.brand || 'EVEREST DIRECT').toUpperCase(),
+            price: Number(p.price || 0),
+            comparePrice: Number(p.compareAtPrice || 0),
+            discountBadge: p.discountBadge || '',
+            rating: typeof p.rating === 'number' ? p.rating : 4.8,
+            imageUrl: p.imageUrl || '/images/cat_smartwatch.jpg',
+          }))
+        );
+      })
+      .catch(() => setRecommendations([]));
+  }, []);
 
   const handleAddRecToCart = async (rec: typeof recommendations[0]) => {
     try {

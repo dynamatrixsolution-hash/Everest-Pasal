@@ -27,6 +27,7 @@ export interface AuthResponse {
     email: string | null;
     phone: string | null;
     fullName: string;
+    avatarUrl?: string;
     status: AccountStatus;
     emailVerified: boolean;
     phoneVerified: boolean;

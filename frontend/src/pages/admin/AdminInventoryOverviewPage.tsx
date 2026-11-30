@@ -186,7 +186,7 @@ export const AdminInventoryOverviewPage: React.FC = () => {
   const fetchInventory = async () => {
     try {
       setLoading(true);
-      const res = await ApiClient.get<any>('/admin/inventory/overview');
+      const res = await ApiClient.get<any>('/api/v1/admin/inventory/overview');
       if (res && res.items && res.items.length > 0) {
         setItems(res.items);
       } else {
@@ -250,7 +250,7 @@ export const AdminInventoryOverviewPage: React.FC = () => {
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      await ApiClient.post('/admin/inventory/adjustments', adjustmentForm);
+      await ApiClient.post('/api/v1/admin/inventory/adjustments', adjustmentForm);
       showToast(`Stock adjustment submitted for ${adjustmentForm.sku}`);
       setIsAdjustmentModalOpen(false);
       fetchInventory();

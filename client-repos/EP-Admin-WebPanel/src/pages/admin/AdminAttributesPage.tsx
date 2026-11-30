@@ -163,7 +163,7 @@ export const AdminAttributesPage: React.FC = () => {
   const fetchAttributes = async () => {
     try {
       setLoading(true);
-      const res = await ApiClient.get<any>('/admin/catalog/attributes');
+      const res = await ApiClient.get<any>('/api/v1/admin/catalog/attributes');
       if (res && res.attributes && res.attributes.length > 0) {
         setAttributes(res.attributes);
       } else {
@@ -228,7 +228,7 @@ export const AdminAttributesPage: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      const res = await ApiClient.post<any>('/admin/catalog/attributes', addForm);
+      const res = await ApiClient.post<any>('/api/v1/admin/catalog/attributes', addForm);
       const newAttr: AttributeItem = {
         code: res?.code || `ATTR-${String(attributes.length + 1).padStart(3, '0')}`,
         name: addForm.name,
@@ -280,7 +280,7 @@ export const AdminAttributesPage: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      await ApiClient.put(`/admin/catalog/attributes/${editingAttribute.code}`, editingAttribute);
+      await ApiClient.put(`/api/v1/admin/catalog/attributes/${editingAttribute.code}`, editingAttribute);
       setAttributes((prev) =>
         prev.map((a) => (a.code === editingAttribute.code ? { ...editingAttribute, updated: 'Just now' } : a))
       );
@@ -303,7 +303,7 @@ export const AdminAttributesPage: React.FC = () => {
     setIsSubmitting(true);
     try {
       const nextStatus = action === 'APPROVE' ? 'Active' : 'Draft';
-      await ApiClient.put(`/admin/catalog/attributes/${reviewingAttribute.code}`, {
+      await ApiClient.put(`/api/v1/admin/catalog/attributes/${reviewingAttribute.code}`, {
         status: nextStatus,
       });
 

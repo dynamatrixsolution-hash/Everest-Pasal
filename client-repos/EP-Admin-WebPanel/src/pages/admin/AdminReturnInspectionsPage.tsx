@@ -13,8 +13,11 @@ import {
   FileText,
   Clock,
   ArrowRight,
+  Download,
 } from 'lucide-react';
 import { ApiClient } from '../../api/client.js';
+import { ImageUploadInput } from '../../components/Common/ImageUploadInput.js';
+import { openExportDialog } from '../../utils/documentExport.js';
 
 interface InspectionItem {
   returnId: string;
@@ -201,8 +204,21 @@ export const AdminReturnInspectionsPage: React.FC = () => {
   );
   const [disposition, setDisposition] = useState('Scrap / Dispose');
   const [skuMatch, setSkuMatch] = useState('Match verified');
+  const [inspectionPhotoUrl, setInspectionPhotoUrl] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState('');
+
+  useEffect(() => {
+    ApiClient.get<any>('/api/v1/admin/returns/inspections')
+      .then((res) => {
+        const raw = res?.inspections || res?.data?.inspections;
+        if (Array.isArray(raw) && raw.length > 0) {
+          setInspections(raw);
+          setSelectedReturnId(raw[0].returnId);
+        }
+      })
+      .catch(() => { });
+  }, []);
 
   const selectedCase = inspections.find((i) => i.returnId === selectedReturnId) || inspections[0];
 
@@ -222,10 +238,11 @@ export const AdminReturnInspectionsPage: React.FC = () => {
     if (!selectedCase) return;
     setIsSubmitting(true);
     try {
-      await ApiClient.post(`/admin/returns/inspections/${selectedCase.returnId}`, {
+      await ApiClient.post(`/api/v1/admin/returns/inspections/${selectedCase.returnId}`, {
         decision,
         disposition,
         findings: findingsNote,
+        evidenceUrl: inspectionPhotoUrl || undefined,
       });
       setFeedbackMsg(`Inspection ${decision.toLowerCase()} successfully for ${selectedCase.returnId}.`);
       setTimeout(() => setFeedbackMsg(''), 4000);
@@ -259,25 +276,65 @@ export const AdminReturnInspectionsPage: React.FC = () => {
             Inspect received items, record damage or defect findings, and determine item disposition before refund authorization.
           </p>
         </div>
-        <button
-          onClick={() => alert('Everest Pasal QC Guidelines v2.4: Check SKU, count, tags, serial numbers, and packaging before disposition.')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '7px',
-            backgroundColor: '#FFFFFF',
-            border: '1px solid #E2E8F0',
-            borderRadius: '8px',
-            padding: '9px 16px',
-            fontSize: '12.5px',
-            fontWeight: 600,
-            color: '#0F172A',
-            cursor: 'pointer',
-          }}
-        >
-          <BookOpen size={14} color="#0F172A" />
-          <span>Inspection guidelines</span>
-        </button>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <button
+            onClick={() =>
+              openExportDialog({
+                filename: `Everest_Pasal_Return_Inspections_${new Date().toISOString().slice(0, 10)}`,
+                title: 'Everest Pasal - Warehouse Return Inspections Log',
+                subtitle: 'System Admin Control Center • Returns & Refunds',
+                headers: ['Return ID', 'Order ID', 'Customer', 'SKU', 'Item', 'Reported Reason', 'Condition', 'Disposition', 'Decision', 'Amount (NPR)'],
+                rows: filteredList.map((i) => [
+                  i.returnId,
+                  i.orderId,
+                  i.customer,
+                  i.sku,
+                  i.item,
+                  i.reportedReason,
+                  i.itemCondition || 'Pending',
+                  i.disposition || 'Pending',
+                  i.decision || 'Pending',
+                  i.amount,
+                ]),
+              })
+            }
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '7px',
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #E2E8F0',
+              borderRadius: '8px',
+              padding: '9px 16px',
+              fontSize: '12.5px',
+              fontWeight: 600,
+              color: '#0F172A',
+              cursor: 'pointer',
+            }}
+          >
+            <Download size={14} color="#0F172A" />
+            <span>Export</span>
+          </button>
+          <button
+            onClick={() => alert('Everest Pasal QC Guidelines v2.4: Check SKU, count, tags, serial numbers, and packaging before disposition.')}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '7px',
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #E2E8F0',
+              borderRadius: '8px',
+              padding: '9px 16px',
+              fontSize: '12.5px',
+              fontWeight: 600,
+              color: '#0F172A',
+              cursor: 'pointer',
+            }}
+          >
+            <BookOpen size={14} color="#0F172A" />
+            <span>Inspection guidelines</span>
+          </button>
+        </div>
       </div>
 
       {feedbackMsg && (
@@ -552,32 +609,18 @@ export const AdminReturnInspectionsPage: React.FC = () => {
                 </span>
                 <span>Document defect & evidence</span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '7px', padding: '7px 12px', backgroundColor: '#F1F5F9', borderRadius: '6px', fontSize: '12px', color: '#475569', fontWeight: 500, border: '1px solid #E2E8F0' }}>
+              <div style={{ marginBottom: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '7px', padding: '7px 12px', backgroundColor: '#F1F5F9', borderRadius: '6px', fontSize: '12px', color: '#475569', fontWeight: 500, border: '1px solid #E2E8F0', marginBottom: '10px', width: 'fit-content' }}>
                   <FileText size={14} color="#64748B" />
                   <span>{selectedCase.evidenceFile || 'damage-claim.jpg (388 KB)'}</span>
                   <ExternalLink size={12} color="#94A3B8" style={{ cursor: 'pointer' }} />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => alert('Photo upload dialog: Attach warehouse inspection photos.')}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '7px 12px',
-                    backgroundColor: '#FFFFFF',
-                    border: '1px dashed #CBD5E1',
-                    borderRadius: '6px',
-                    fontSize: '12px',
-                    fontWeight: 500,
-                    color: '#475569',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <Upload size={13} color="#64748B" />
-                  <span>+ Add inspection photo</span>
-                </button>
+                <ImageUploadInput
+                  label="Warehouse Inspection Photo Evidence"
+                  value={inspectionPhotoUrl}
+                  onChange={setInspectionPhotoUrl}
+                  helperText="Attach clear photo of received item, serial tag, or packaging damage"
+                />
               </div>
 
               <div>

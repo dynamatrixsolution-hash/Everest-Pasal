@@ -164,7 +164,7 @@ export const AdminProductApprovalsPage: React.FC = () => {
   const fetchApprovals = async () => {
     try {
       setLoading(true);
-      const res = await ApiClient.get<any>('/admin/catalog/products?isApprovalsOnly=true');
+      const res = await ApiClient.get<any>('/api/v1/admin/catalog/products?isApprovalsOnly=true');
       if (res && res.products && res.products.length > 0) {
         setProducts(
           res.products.map((p: any) => ({
@@ -229,7 +229,7 @@ export const AdminProductApprovalsPage: React.FC = () => {
     if (!reviewingProduct) return;
     setIsSubmitting(true);
     try {
-      await ApiClient.post(`/admin/catalog/products/${reviewingProduct.sku}/review`, {
+      await ApiClient.post(`/api/v1/admin/catalog/products/${reviewingProduct.sku}/review`, {
         decision,
         note: reviewNote,
       });
@@ -274,7 +274,7 @@ export const AdminProductApprovalsPage: React.FC = () => {
     try {
       await Promise.all(
         selectedSkus.map((sku) =>
-          ApiClient.post(`/admin/catalog/products/${sku}/review`, { decision: 'APPROVE' })
+          ApiClient.post(`/api/v1/admin/catalog/products/${sku}/review`, { decision: 'APPROVE' })
         )
       );
       setProducts((prev) => prev.filter((p) => !selectedSkus.includes(p.sku)));

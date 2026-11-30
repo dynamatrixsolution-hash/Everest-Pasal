@@ -113,7 +113,7 @@ export const AdminRefundRequestsPage: React.FC = () => {
 
   const fetchRefundRequests = async () => {
     try {
-      const res: any = await ApiClient.get('/admin/returns/refund-requests');
+      const res: any = await ApiClient.get('/api/v1/admin/returns/refund-requests');
       if (res && res.data && res.data.requests && res.data.requests.length > 0) {
         const mapped = res.data.requests.map((r: any) => ({
           returnId: r.returnId,
@@ -169,7 +169,7 @@ export const AdminRefundRequestsPage: React.FC = () => {
     if (!selectedRefund) return;
     setIsSubmitting(true);
     try {
-      await ApiClient.post(`/admin/returns/refund-requests/${selectedRefund.returnId}/authorize`, {
+      await ApiClient.post(`/api/v1/admin/returns/refund-requests/${selectedRefund.returnId}/authorize`, {
         amount: authorizedInputAmount,
         note: decisionNote || 'Full item value authorized by finance manager.',
       });

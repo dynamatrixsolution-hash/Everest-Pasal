@@ -13,6 +13,7 @@ import React, { useState, useEffect } from 'react';
 import { ApiClient } from '../../api/client.js';
 import { useRouter } from '../../router/index.js';
 import { exportToCsv } from '../../utils/documentExport.js';
+import { DatePickerInput } from '../../components/Common/DatePickerInput.js';
 
 export interface PromotionItem {
   id: string;
@@ -2457,22 +2458,19 @@ export const VendorPromotionsPage: React.FC = () => {
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#0F172A', marginBottom: '6px' }}>
                   Start Date
                 </label>
-                <input
-                  type="date"
+                <DatePickerInput
                   value={wizardStartDate}
-                  onChange={(e) => setWizardStartDate(e.target.value)}
-                  style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', outline: 'none', boxSizing: 'border-box' }}
+                  onChange={setWizardStartDate}
                 />
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#0F172A', marginBottom: '6px' }}>
                   End Date
                 </label>
-                <input
-                  type="date"
+                <DatePickerInput
                   value={wizardEndDate}
-                  onChange={(e) => setWizardEndDate(e.target.value)}
-                  style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', outline: 'none', boxSizing: 'border-box' }}
+                  min={wizardStartDate || undefined}
+                  onChange={setWizardEndDate}
                 />
               </div>
             </div>

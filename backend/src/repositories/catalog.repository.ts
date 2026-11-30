@@ -11,6 +11,7 @@ export interface ProductDetailRow {
   product_code: string;
   product_name: string;
   brand_name: string | null;
+  merchant_name?: string | null;
   category_name: string;
   category_id: string;
   product_type: string;
@@ -19,6 +20,8 @@ export interface ProductDetailRow {
   active: boolean;
   publish: boolean;
   min_price: number | null;
+  list_price?: number | null;
+  sale_price?: number | null;
   primary_media_url: string | null;
 }
 
@@ -27,9 +30,12 @@ export interface CategoryRow {
   company_code: string;
   category_code: string;
   category_name: string;
+  description?: string | null;
   slug: string | null;
   parent_category_id: string | null;
   sort_order: number;
+  product_count?: number;
+  image_url?: string | null;
 }
 
 export class CatalogRepository {
@@ -50,7 +56,12 @@ export class CatalogRepository {
     const pageSize = Math.min(100, Math.max(1, params.pageSize || 20));
     const offset = (page - 1) * pageSize;
 
-    let whereClauses = [`p.company_code = $1`, `p.active = true`, `p.publish = true`];
+    let whereClauses = [
+      `p.company_code = $1`,
+      `p.active = true`,
+      `p.publish = true`,
+      `(p.approval_status = 'APPROVED' OR p.approval_status = 'Published' OR p.approval_status IS NULL)`
+    ];
     let queryParams: any[] = [this.companyCode];
     let paramIndex = 2;
 
@@ -106,6 +117,7 @@ export class CatalogRepository {
         p.product_code, 
         p.product_name, 
         b.brand_name, 
+        MAX(mch.merchant_name) as merchant_name,
         c.category_name, 
         p.category_id, 
         p.product_type, 
@@ -113,6 +125,8 @@ export class CatalogRepository {
         p.approval_status, 
         p.active, 
         p.publish,
+        MIN(pr.list_price)::numeric as list_price,
+        MIN(pr.sale_price)::numeric as sale_price,
         COALESCE(MIN(pr.sale_price), MIN(pr.list_price), 0)::numeric as min_price,
         (
           SELECT media_url 
@@ -126,6 +140,8 @@ export class CatalogRepository {
        LEFT JOIN ep_catalog.tb_ep_catalog_brand_brand_master b ON b.id = p.brand_id
        LEFT JOIN ep_catalog.tb_ep_catalog_prd_product_variant_master v ON v.product_id = p.id
        LEFT JOIN ep_merchant.tb_ep_merchant_prd_listing_variant_master lv ON lv.variant_id = v.id
+       LEFT JOIN ep_merchant.tb_ep_merchant_prd_listing_master l ON l.id = lv.listing_id AND l.active = true
+       LEFT JOIN ep_merchant.tb_ep_merchant_vendor_merchant_master mch ON mch.id = l.merchant_id
        LEFT JOIN ep_pricing.tb_ep_pricing_price_product_price_detail pr ON pr.listing_variant_id = lv.id
        WHERE ${whereSql}
        GROUP BY p.id, b.brand_name, c.category_name
@@ -145,7 +161,14 @@ export class CatalogRepository {
       `SELECT 
         p.*, 
         b.brand_name, 
-        c.category_name
+        c.category_name,
+        (
+          SELECT mch.merchant_name
+          FROM ep_merchant.tb_ep_merchant_prd_listing_master l
+          JOIN ep_merchant.tb_ep_merchant_vendor_merchant_master mch ON mch.id = l.merchant_id
+          WHERE l.product_id = p.id AND l.active = true
+          LIMIT 1
+        ) as merchant_name
        FROM ep_catalog.tb_ep_catalog_prd_product_master p
        LEFT JOIN ep_catalog.tb_ep_catalog_cat_category_master c ON c.id = p.category_id
        LEFT JOIN ep_catalog.tb_ep_catalog_brand_brand_master b ON b.id = p.brand_id
@@ -195,9 +218,25 @@ export class CatalogRepository {
 
   async getCategories(): Promise<CategoryRow[]> {
     return await query<CategoryRow>(
-      `SELECT * FROM ep_catalog.tb_ep_catalog_cat_category_master 
-       WHERE company_code = $1 AND active = true 
-       ORDER BY sort_order ASC, category_name ASC;`,
+      `SELECT 
+         c.*,
+         (
+           SELECT COUNT(DISTINCT p.id)::int
+           FROM ep_catalog.tb_ep_catalog_prd_product_master p
+           WHERE p.category_id = c.id AND p.active = true AND p.publish = true
+             AND (p.approval_status = 'APPROVED' OR p.approval_status = 'Published' OR p.approval_status IS NULL)
+         ) as product_count,
+         (
+           SELECT m.media_url
+           FROM ep_catalog.tb_ep_catalog_prd_product_master p
+           JOIN ep_catalog.tb_ep_catalog_media_product_media_detail m ON m.product_id = p.id AND m.active = true
+           WHERE p.category_id = c.id AND p.active = true AND p.publish = true
+           ORDER BY m.is_primary DESC, m.sort_order ASC
+           LIMIT 1
+         ) as image_url
+       FROM ep_catalog.tb_ep_catalog_cat_category_master c
+       WHERE c.company_code = $1 AND c.active = true 
+       ORDER BY c.sort_order ASC, c.category_name ASC;`,
       [this.companyCode]
     );
   }

@@ -3,12 +3,24 @@
 // Enforces Customer, Vendor, and Admin security boundaries on client-side routes
 // ==============================================================================
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext.js';
-import { useRouter, Link } from '../../router/index.js';
+import { useRouter } from '../../router/index.js';
 
 interface GuardProps {
   children: React.ReactNode;
+}
+
+/**
+ * Redirects unauthenticated visitors directly to the public home storefront
+ */
+function useRedirectHomeWhenLoggedOut(isLoading: boolean, isAuthenticated: boolean) {
+  const { navigate } = useRouter();
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      navigate('/');
+    }
+  }, [isLoading, isAuthenticated, navigate]);
 }
 
 /**
@@ -16,7 +28,7 @@ interface GuardProps {
  */
 export const CustomerGuard: React.FC<GuardProps> = ({ children }) => {
   const { isAuthenticated, isLoading } = useAuth();
-  const { navigate } = useRouter();
+  useRedirectHomeWhenLoggedOut(isLoading, isAuthenticated);
 
   if (isLoading) {
     return (
@@ -27,43 +39,7 @@ export const CustomerGuard: React.FC<GuardProps> = ({ children }) => {
   }
 
   if (!isAuthenticated) {
-    return (
-      <div
-        style={{
-          maxWidth: '480px',
-          margin: '60px auto',
-          padding: '32px',
-          backgroundColor: '#1e293b',
-          borderRadius: '12px',
-          border: '1px solid #334155',
-          textAlign: 'center',
-        }}
-      >
-        <div style={{ fontSize: '48px', marginBottom: '16px' }}>🔒</div>
-        <h2 style={{ color: '#f8fafc', fontSize: '20px', marginBottom: '8px' }}>
-          Customer Login Required
-        </h2>
-        <p style={{ color: '#94a3b8', fontSize: '14px', marginBottom: '24px' }}>
-          Please sign in to your Everest Pasal account to access your shopping cart, checkout, or track your orders.
-        </p>
-        <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
-          <button
-            onClick={() => navigate('/login')}
-            className="btn btn-primary"
-            style={{ padding: '10px 20px', fontWeight: 600 }}
-          >
-            Sign In
-          </button>
-          <button
-            onClick={() => navigate('/register')}
-            className="btn btn-secondary"
-            style={{ padding: '10px 20px', fontWeight: 600 }}
-          >
-            Create Account
-          </button>
-        </div>
-      </div>
-    );
+    return null;
   }
 
   return <>{children}</>;
@@ -75,6 +51,7 @@ export const CustomerGuard: React.FC<GuardProps> = ({ children }) => {
 export const VendorGuard: React.FC<GuardProps> = ({ children }) => {
   const { user, isAuthenticated, isLoading } = useAuth();
   const { navigate } = useRouter();
+  useRedirectHomeWhenLoggedOut(isLoading, isAuthenticated);
 
   if (isLoading) {
     return (
@@ -85,34 +62,7 @@ export const VendorGuard: React.FC<GuardProps> = ({ children }) => {
   }
 
   if (!isAuthenticated) {
-    return (
-      <div
-        style={{
-          maxWidth: '500px',
-          margin: '60px auto',
-          padding: '32px',
-          backgroundColor: '#1e293b',
-          borderRadius: '12px',
-          border: '1px solid #334155',
-          textAlign: 'center',
-        }}
-      >
-        <div style={{ fontSize: '48px', marginBottom: '16px' }}>🏬</div>
-        <h2 style={{ color: '#f8fafc', fontSize: '20px', marginBottom: '8px' }}>
-          Vendor Seller Center Login
-        </h2>
-        <p style={{ color: '#94a3b8', fontSize: '14px', marginBottom: '24px' }}>
-          You must be logged in with an authorized seller account to access the Vendor Management Panel.
-        </p>
-        <button
-          onClick={() => navigate('/login?redirect=/vendor')}
-          className="btn btn-primary"
-          style={{ padding: '10px 24px', fontWeight: 600 }}
-        >
-          Vendor Login
-        </button>
-      </div>
-    );
+    return null;
   }
 
   const hasVendorRole = user?.roles?.some((r: any) => {
@@ -180,6 +130,7 @@ export const VendorGuard: React.FC<GuardProps> = ({ children }) => {
 export const AdminGuard: React.FC<GuardProps> = ({ children }) => {
   const { user, isAuthenticated, isLoading } = useAuth();
   const { navigate } = useRouter();
+  useRedirectHomeWhenLoggedOut(isLoading, isAuthenticated);
 
   if (isLoading) {
     return (
@@ -190,34 +141,7 @@ export const AdminGuard: React.FC<GuardProps> = ({ children }) => {
   }
 
   if (!isAuthenticated) {
-    return (
-      <div
-        style={{
-          maxWidth: '500px',
-          margin: '60px auto',
-          padding: '32px',
-          backgroundColor: '#1e293b',
-          borderRadius: '12px',
-          border: '1px solid #334155',
-          textAlign: 'center',
-        }}
-      >
-        <div style={{ fontSize: '48px', marginBottom: '16px' }}>⚙️</div>
-        <h2 style={{ color: '#f8fafc', fontSize: '20px', marginBottom: '8px' }}>
-          Admin Control Center Login
-        </h2>
-        <p style={{ color: '#94a3b8', fontSize: '14px', marginBottom: '24px' }}>
-          Platform management requires an authenticated Administrator session.
-        </p>
-        <button
-          onClick={() => navigate('/login?redirect=/admin')}
-          className="btn btn-primary"
-          style={{ padding: '10px 24px', fontWeight: 600 }}
-        >
-          Administrator Login
-        </button>
-      </div>
-    );
+    return null;
   }
 
   const hasAdminRole = user?.roles?.some((r: any) => {

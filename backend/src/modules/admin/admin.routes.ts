@@ -97,6 +97,69 @@ import {
   getAgentCommissionsHandler,
   getAgentEarningsHandler,
   reviewAgentPayoutHandler,
+  getFinanceDashboardHandler,
+  actOnFinanceSettlementHandler,
+  getAgentSettlementsHandler,
+  createAgentPayoutRequestHandler,
+  getCommissionRulesHandler,
+  createCommissionRuleHandler,
+  updateCommissionRuleHandler,
+  getFinancialReportsHandler,
+  generateFinancialReportHandler,
+  getVendorSettlementsHandler,
+  actOnVendorSettlementHandler,
+  getInfluencerSettlementsHandler,
+  actOnInfluencerSettlementHandler,
+  getPayoutRequestsHandler,
+  savePayoutRequestHandler,
+  getPayoutApprovalsHandler,
+  actOnPayoutApprovalHandler,
+  getSettlementHistoryHandler,
+  getPromotionsRegisterHandler,
+  savePromotionActivityHandler,
+  getCouponsRegisterHandler,
+  saveCouponCodeHandler,
+  getDiscountRulesHandler,
+  saveDiscountRuleHandler,
+  getMarketingCampaignsHandler,
+  saveMarketingCampaignHandler,
+  getPromotionalOffersHandler,
+  savePromotionalOfferHandler,
+  getNotificationDashboardHandler,
+  actOnNotificationDashboardHandler,
+  getPushNotificationsHandler,
+  savePushNotificationHandler,
+  getEmailTemplatesHandler,
+  saveEmailTemplateHandler,
+  getSmsTemplatesHandler,
+  saveSmsTemplateHandler,
+  getWhatsAppTemplatesHandler,
+  saveWhatsAppTemplateHandler,
+  getNotificationHistoryHandler,
+  getDeliveryLogsHandler,
+  retryDeliveryLogEventHandler,
+  getSupportDashboardHandler,
+  getCustomerTicketsHandler,
+  saveCustomerTicketHandler,
+  getVendorTicketsHandler,
+  saveVendorTicketHandler,
+  getAgentTicketsHandler,
+  saveAgentTicketHandler,
+  getSupportComplaintsHandler,
+  saveSupportComplaintHandler,
+  getSupportDisputesHandler,
+  saveSupportDisputeHandler,
+  getSupportEscalationsHandler,
+  saveSupportEscalationHandler,
+  getSupportHistoryHandler,
+  actOnSupportHistoryHandler,
+  getAnalyticsReportSuiteHandler,
+  getUserAccessStateHandler,
+  saveUserAccessStateHandler,
+  getSecurityAuditStateHandler,
+  saveSecurityAuditStateHandler,
+  getSystemOpsStateHandler,
+  saveSystemOpsStateHandler,
 } from './admin.controller.js';
 import {
   getAllBannersAdminHandler,
@@ -243,6 +306,85 @@ router.get('/agents/earnings', getAgentEarningsHandler);
 router.post('/agents/earnings/payouts/:id/review', reviewAgentPayoutHandler);
 router.get('/agents/:id', getAgentByIdHandler);
 router.put('/agents/:id/status', updateAgentStatusHandler);
+
+// Finance & Settlements Suite Routes
+router.get('/finance/dashboard', getFinanceDashboardHandler);
+router.post('/finance/payouts/:id/action', actOnFinanceSettlementHandler);
+router.get('/finance/agent-settlements', getAgentSettlementsHandler);
+router.post('/finance/agent-settlements/payout-request', createAgentPayoutRequestHandler);
+router.get('/finance/commission-rules', getCommissionRulesHandler);
+router.post('/finance/commission-rules', createCommissionRuleHandler);
+router.put('/finance/commission-rules/:code', updateCommissionRuleHandler);
+router.get('/finance/reports', getFinancialReportsHandler);
+router.post('/finance/reports/generate', generateFinancialReportHandler);
+router.get('/finance/vendor-settlements', getVendorSettlementsHandler);
+router.post('/finance/vendor-settlements/action', actOnVendorSettlementHandler);
+router.get('/finance/influencer-settlements', getInfluencerSettlementsHandler);
+router.post('/finance/influencer-settlements/action', actOnInfluencerSettlementHandler);
+router.get('/finance/payout-requests', getPayoutRequestsHandler);
+router.post('/finance/payout-requests', savePayoutRequestHandler);
+router.get('/finance/payout-approvals', getPayoutApprovalsHandler);
+router.post('/finance/payout-approvals/action', actOnPayoutApprovalHandler);
+router.get('/finance/settlement-history', getSettlementHistoryHandler);
+
+// Promotions & Marketing Suite Routes
+router.get('/promotions/register', getPromotionsRegisterHandler);
+router.post('/promotions/register', savePromotionActivityHandler);
+router.get('/promotions/coupons', getCouponsRegisterHandler);
+router.post('/promotions/coupons', saveCouponCodeHandler);
+router.get('/promotions/discount-rules', getDiscountRulesHandler);
+router.post('/promotions/discount-rules', saveDiscountRuleHandler);
+router.get('/promotions/campaigns', getMarketingCampaignsHandler);
+router.post('/promotions/campaigns', saveMarketingCampaignHandler);
+router.get('/promotions/offers', getPromotionalOffersHandler);
+router.post('/promotions/offers', savePromotionalOfferHandler);
+
+// Notifications & Communication Suite Routes
+router.get('/notifications/dashboard', getNotificationDashboardHandler);
+router.post('/notifications/dashboard/action', actOnNotificationDashboardHandler);
+router.get('/notifications/push', getPushNotificationsHandler);
+router.post('/notifications/push', savePushNotificationHandler);
+router.get('/notifications/email-templates', getEmailTemplatesHandler);
+router.post('/notifications/email-templates', saveEmailTemplateHandler);
+router.get('/notifications/sms-templates', getSmsTemplatesHandler);
+router.post('/notifications/sms-templates', saveSmsTemplateHandler);
+router.get('/notifications/whatsapp-templates', getWhatsAppTemplatesHandler);
+router.post('/notifications/whatsapp-templates', saveWhatsAppTemplateHandler);
+router.get('/notifications/history', getNotificationHistoryHandler);
+router.get('/notifications/delivery-logs', getDeliveryLogsHandler);
+router.post('/notifications/delivery-logs/retry', retryDeliveryLogEventHandler);
+
+// Support Management Suite Routes
+router.get('/support/dashboard', getSupportDashboardHandler);
+router.get('/support/customer-tickets', getCustomerTicketsHandler);
+router.post('/support/customer-tickets', saveCustomerTicketHandler);
+router.get('/support/vendor-tickets', getVendorTicketsHandler);
+router.post('/support/vendor-tickets', saveVendorTicketHandler);
+router.get('/support/agent-tickets', getAgentTicketsHandler);
+router.post('/support/agent-tickets', saveAgentTicketHandler);
+router.get('/support/complaints', getSupportComplaintsHandler);
+router.post('/support/complaints', saveSupportComplaintHandler);
+router.get('/support/disputes', getSupportDisputesHandler);
+router.post('/support/disputes', saveSupportDisputeHandler);
+router.get('/support/escalations', getSupportEscalationsHandler);
+router.post('/support/escalations', saveSupportEscalationHandler);
+router.get('/support/history', getSupportHistoryHandler);
+router.post('/support/history/action', actOnSupportHistoryHandler);
+
+// Reports & Analytics Suite Routes
+router.get('/reports/:reportKey', getAnalyticsReportSuiteHandler);
+
+// User & Access Management Suite Routes
+router.get('/users-access/:section', getUserAccessStateHandler);
+router.post('/users-access/:section', saveUserAccessStateHandler);
+
+// Security & Audit Suite Routes
+router.get('/security-audit/:section', getSecurityAuditStateHandler);
+router.post('/security-audit/:section', saveSecurityAuditStateHandler);
+
+// System Operations Suite Routes
+router.get('/system-operations/:section', getSystemOpsStateHandler);
+router.post('/system-operations/:section', saveSystemOpsStateHandler);
 
 // Super Admin Dynamic Hero Banner Management
 router.get('/banners', getAllBannersAdminHandler);

@@ -5,6 +5,7 @@
 
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service.js';
+import { CustomerRepository } from '../../repositories/customer.repository.js';
 import { sendSuccess, sendError } from '../../types/context.js';
 
 export async function registerHandler(req: Request, res: Response): Promise<void> {
@@ -17,7 +18,8 @@ export async function registerHandler(req: Request, res: Response): Promise<void
     const result = await authService.register(req.body, ip, userAgent);
     sendSuccess(res, result, 'User registered successfully', 201);
   } catch (error: any) {
-    sendError(res, 'REGISTRATION_FAILED', error.message, 400);
+    const isForbidden = String(error.message || '').startsWith('Forbidden role');
+    sendError(res, isForbidden ? 'FORBIDDEN_ROLE' : 'REGISTRATION_FAILED', error.message, isForbidden ? 403 : 400);
   }
 }
 
@@ -81,11 +83,17 @@ export async function meHandler(req: Request, res: Response): Promise<void> {
         )
       : [{ role: user.userType || 'CUSTOMER', organizationId: null }];
 
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const customerRepo = new CustomerRepository(companyCode);
+    const prefs = await customerRepo.getPreferences(user.id).catch(() => ({}));
+
     const account = {
       id: user.id,
       email: user.email,
       phone: user.mobileNo || user.phone || null,
       fullName: user.displayName || user.fullName || (user.email ? user.email.split('@')[0] : 'User'),
+      avatarUrl: prefs?.avatarUrl || '',
+      userType: user.userType || 'CUSTOMER',
       status: 'ACTIVE',
       emailVerified: true,
       phoneVerified: true,

@@ -6,7 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { ApiClient } from '../../api/client.js';
 import { useRouter } from '../../router/index.js';
-import { exportToPdf, exportToCsv, exportToDocx } from '../../utils/documentExport.js';
+import { exportToPdf, exportToCsv, exportToDocx, openExportDialog } from '../../utils/documentExport.js';
 import {
   Download,
   ChevronDown,
@@ -53,45 +53,23 @@ export const AdminSalesSummaryPage: React.FC = () => {
     fetchSalesSummary();
   }, [timeframe, periodTab]);
 
-  const handleExport = (format: 'pdf' | 'csv' | 'docx' = 'pdf') => {
+  const handleExport = () => {
     const filename = `Everest_Pasal_Sales_Summary_${Date.now()}`;
     const headers = ['Channel / Metric', 'Orders / Volume', 'Revenue Share', 'Growth Rate'];
     const rows = [
-      ['Organic Search', '1,624 orders', '42.3% of total', '+12.5%'],
-      ['Direct Traffic', '1,184 orders', '30.8% of total', '+8.1%'],
-      ['Social Media', '690 orders', '18.0% of total', '-0.1%'],
-      ['Referrals', '344 orders', '9.0% of total', '+4.2%'],
-      ['Total Marketplace Volume', '3,842 orders', '100%', '+12.5% vs last month'],
-      ['Average Order Value', 'NPR 3,343.96', '—', '+4.2%'],
-      ['Gross Margin', '18.4%', '—', '+1.1%'],
+      ...(channelMix.channels || []).map((ch: any) => [ch.name, `${ch.orders} orders`, ch.sharePct, ch.growth]),
+      ['Total Marketplace Volume', `${channelMix.totalOrders} orders`, '100%', `+${revenueAnalytics.growthPct}%`],
+      ['Average Order Value', salesPerformance.averageOrderValue?.value || 'NPR 0', '—', salesPerformance.averageOrderValue?.growth || '+0%'],
+      ['Gross Margin', salesPerformance.grossMargin?.value || '18.4%', '—', salesPerformance.grossMargin?.growth || '+0%'],
     ];
 
-    if (format === 'csv') {
-      exportToCsv({
-        filename: `${filename}.csv`,
-        title: 'Everest Pasal - Platform Sales Summary',
-        subtitle: `Timeframe: ${periodTab} • Generated ${new Date().toLocaleDateString()}`,
-        headers,
-        rows,
-      });
-    } else if (format === 'docx') {
-      exportToDocx({
-        filename: `${filename}.docx`,
-        title: 'Everest Pasal - Platform Sales Summary',
-        subtitle: `Timeframe: ${periodTab} • Generated ${new Date().toLocaleDateString()}`,
-        headers,
-        rows,
-      });
-    } else {
-      exportToPdf({
-        filename: `${filename}.pdf`,
-        title: 'Everest Pasal - Platform Sales Summary',
-        subtitle: `Timeframe: ${periodTab} • Generated ${new Date().toLocaleDateString()}`,
-        headers,
-        rows,
-      });
-    }
-    showToast(`Sales summary report exported (${format.toUpperCase()})`);
+    openExportDialog({
+      filename,
+      title: 'Everest Pasal - Platform Sales Summary',
+      subtitle: `Timeframe: ${periodTab} • Generated ${new Date().toLocaleDateString()}`,
+      headers,
+      rows,
+    });
   };
 
   const revenueAnalytics = data?.revenueAnalytics || {
@@ -208,7 +186,7 @@ export const AdminSalesSummaryPage: React.FC = () => {
 
           {/* Export Report Red Button */}
           <button
-            onClick={() => handleExport('pdf')}
+            onClick={() => handleExport()}
             style={{
               backgroundColor: '#E63946',
               color: '#FFFFFF',

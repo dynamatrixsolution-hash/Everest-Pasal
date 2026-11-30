@@ -7,6 +7,7 @@ import React, { useState, useEffect } from 'react';
 import { ApiClient } from '../../api/client.js';
 import { useRouter } from '../../router/index.js';
 import { Skeleton, SkeletonStatCards } from '../../components/Common/Skeleton.js';
+import { openExportDialog } from '../../utils/documentExport.js';
 
 interface DashboardData {
   store?: {
@@ -282,6 +283,44 @@ export const VendorDashboardPage: React.FC<{ onNavigate?: (dest: string) => void
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+        <div>
+          <h1 style={{ fontSize: '20px', fontWeight: 800, color: '#0F172A', margin: 0 }}>Seller Dashboard</h1>
+          <p style={{ fontSize: '12px', color: '#64748B', margin: '2px 0 0 0' }}>Live store revenue, fulfillment queue, and top products</p>
+        </div>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <select
+            value={timeframe}
+            onChange={(e) => setTimeframe(e.target.value as any)}
+            style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', backgroundColor: '#FFFFFF', fontSize: '12px', fontWeight: 600, color: '#334155', cursor: 'pointer' }}
+          >
+            <option value="7d">Last 7 Days</option>
+            <option value="30d">Last 30 Days</option>
+            <option value="month">This Month</option>
+          </select>
+          <button
+            onClick={() =>
+              openExportDialog({
+                filename: `Vendor_Dashboard_Summary_${new Date().toISOString().slice(0, 10)}`,
+                title: 'Everest Pasal - Vendor Store Executive Summary',
+                headers: ['KPI / Order Metric', 'Value', 'Comparison / Status'],
+                rows: [
+                  ["Today's Revenue", fmtNPR(kpis.todayRevenue), `${kpis.todayRevenueTrend}%`],
+                  ['Total Orders', kpis.totalOrders, `${kpis.totalOrdersTrend}%`],
+                  ['Pending Orders', kpis.pendingOrders, 'Action required'],
+                  ['Products Sold', kpis.productsSold, `${kpis.productsSoldTrend}%`],
+                  ['Store Rating', `${kpis.rating} / 5.0`, `${kpis.reviewsCount} reviews`],
+                  ...recentOrdersList.map((ro) => [`Order ${ro.order_no}`, fmtNPR(ro.total_amount), ro.status]),
+                ],
+              })
+            }
+            style={{ padding: '7px 14px', borderRadius: '8px', border: '1px solid #CBD5E1', backgroundColor: '#FFFFFF', fontSize: '12px', fontWeight: 600, color: '#0F172A', cursor: 'pointer' }}
+          >
+            Export Summary
+          </button>
+        </div>
+      </div>
+
       {/* ========================================================================= */}
       {/* ROW 1: TOP 5 KPI STAT CARDS */}
       {/* ========================================================================= */}

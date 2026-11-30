@@ -12,6 +12,7 @@ import React, { useState, useEffect } from 'react';
 import { ApiClient } from '../../api/client.js';
 import { useRouter } from '../../router/index.js';
 import { Skeleton, SkeletonStatCards, SkeletonTable } from '../../components/Common/Skeleton.js';
+import { openExportDialog } from '../../utils/documentExport.js';
 
 export interface InventoryItem {
   id: string;
@@ -566,10 +567,24 @@ export const VendorInventoryPage: React.FC = () => {
           {!showEmptyStateDemo && (
             <>
               <button
-                onClick={() => {
-                  setSuccessToast('Stock report exported successfully!');
-                  setTimeout(() => setSuccessToast(null), 3000);
-                }}
+                onClick={() =>
+                  openExportDialog({
+                    filename: `Vendor_Inventory_Report_${new Date().toISOString().slice(0, 10)}`,
+                    title: 'Everest Pasal - Vendor Store Inventory Report',
+                    headers: ['SKU', 'Product Title', 'Category', 'Available Units', 'Reserved Units', 'Total Units', 'Low Stock Threshold', 'Status', 'Value (NPR)'],
+                    rows: filteredItems.map((it) => [
+                      it.sku,
+                      it.title,
+                      it.category,
+                      it.available_units,
+                      it.reserved_units,
+                      it.total_units,
+                      it.threshold,
+                      it.status,
+                      it.value,
+                    ]),
+                  })
+                }
                 style={{
                   backgroundColor: '#FFFFFF',
                   color: '#0F172A',

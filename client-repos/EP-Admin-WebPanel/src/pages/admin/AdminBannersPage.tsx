@@ -78,7 +78,7 @@ export const AdminBannersPage: React.FC = () => {
     if (!file) return;
     try {
       setIsUploading(true);
-      const res = await uploadImageFile(file);
+      const res = await uploadImageFile(file, { category: 'banners' });
       if (res.url) {
         setImageUrl(res.url);
         showToast('Banner image uploaded successfully!');

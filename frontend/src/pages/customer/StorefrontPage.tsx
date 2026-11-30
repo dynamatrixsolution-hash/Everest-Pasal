@@ -144,190 +144,11 @@ export const StorefrontPage: React.FC<{ onNavigateToCheckout?: () => void }> = (
 
   const activeHero = activeSlides[currentSlide % activeSlides.length] || activeSlides[0];
 
-  // Dynamic Storefront Data
+  // Dynamic Storefront Data (Strictly sourced from Admin & Vendor PostgreSQL listings)
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [productsLoading, setProductsLoading] = useState<boolean>(true);
   const [categoriesLoading, setCategoriesLoading] = useState<boolean>(true);
-
-  // Default Mockup Categories matching exact image 2
-  const defaultCategoryList: CategoryCard[] = [
-    {
-      id: 'cat-gadgets',
-      tag: 'Electronics',
-      itemCount: '1,245 Items',
-      name: 'Smartphones, laptops, and gadgets',
-      description: 'Compare top brands, fast delivery, and trusted seller reviews.',
-      imageUrl: '/images/cat_earbuds.jpg',
-      link: '/products?category=electronics',
-    },
-    {
-      id: 'cat-groceries',
-      tag: 'Groceries',
-      itemCount: '840 Items',
-      name: 'Fresh produce and daily essentials',
-      description: 'Fresh picks, pantry staples, and household supplies in one place.',
-      imageUrl: '/images/cat_coffee.jpg',
-      link: '/products?category=tea',
-    },
-    {
-      id: 'cat-fashion',
-      tag: 'Fashion',
-      itemCount: '2,180 Items',
-      name: 'Local brands and everyday wear',
-      description: 'Discover heritage weaves, streetwear, and wardrobe staples from local sellers.',
-      imageUrl: '/images/cat_fashion.jpg',
-      link: '/products?category=apparel',
-    },
-    {
-      id: 'cat-home',
-      tag: 'Home & Kitchen',
-      itemCount: '1,010 Items',
-      name: 'Decor, cookware, and home care',
-      description: 'Curated essentials for modern homes and everyday living.',
-      imageUrl: '/images/cat_smartwatch.jpg',
-      link: '/products?category=handicrafts',
-    },
-  ];
-
-  // Default Mockup Products matching exact 4 archetypes replicated across 3 rows (12 items total) as shown in Image 1 & 2
-  const fallbackMockupProducts: Product[] = [
-    // Row 1
-    {
-      id: 'mock-1',
-      name: 'Wireless Earbuds Pro',
-      slug: 'wireless-earbuds-pro',
-      brand: 'AEROTECH NEPAL',
-      categoryTag: 'AEROTECH NEPAL',
-      imageUrl: '/images/cat_earbuds.jpg',
-      discountBadge: '25% OFF',
-      rating: 4.8,
-      price: 4500,
-      comparePrice: 6000,
-    },
-    {
-      id: 'mock-2',
-      name: 'Himalayan Coffee Blend',
-      slug: 'himalayan-coffee-blend',
-      brand: 'HIMALAYAN BREWS',
-      categoryTag: 'HIMALAYAN BREWS',
-      imageUrl: '/images/cat_coffee.jpg',
-      rating: 4.9,
-      price: 1200,
-    },
-    {
-      id: 'mock-3',
-      name: 'Silk Dhaka Topi',
-      slug: 'silk-dhaka-topi',
-      brand: 'HERITAGE WEAVES',
-      categoryTag: 'HERITAGE WEAVES',
-      imageUrl: '/images/product_dhaka_topi.jpg',
-      discountBadge: '20% OFF',
-      rating: 4.7,
-      price: 2800,
-      comparePrice: 3500,
-    },
-    {
-      id: 'mock-4',
-      name: 'Smart Fitness Band',
-      slug: 'smart-fitness-band',
-      brand: 'FITLIFE STORE',
-      categoryTag: 'FITLIFE STORE',
-      imageUrl: '/images/cat_smartwatch.jpg',
-      rating: 4.5,
-      price: 3999,
-    },
-    // Row 2
-    {
-      id: 'mock-5',
-      name: 'Wireless Earbuds Pro',
-      slug: 'wireless-earbuds-pro-2',
-      brand: 'AEROTECH NEPAL',
-      categoryTag: 'AEROTECH NEPAL',
-      imageUrl: '/images/cat_earbuds.jpg',
-      discountBadge: '25% OFF',
-      rating: 4.8,
-      price: 4500,
-      comparePrice: 6000,
-    },
-    {
-      id: 'mock-6',
-      name: 'Himalayan Coffee Blend',
-      slug: 'himalayan-coffee-blend-2',
-      brand: 'HIMALAYAN BREWS',
-      categoryTag: 'HIMALAYAN BREWS',
-      imageUrl: '/images/cat_coffee.jpg',
-      rating: 4.9,
-      price: 1200,
-    },
-    {
-      id: 'mock-7',
-      name: 'Silk Dhaka Topi',
-      slug: 'silk-dhaka-topi-2',
-      brand: 'HERITAGE WEAVES',
-      categoryTag: 'HERITAGE WEAVES',
-      imageUrl: '/images/product_dhaka_topi.jpg',
-      discountBadge: '20% OFF',
-      rating: 4.7,
-      price: 2800,
-      comparePrice: 3500,
-    },
-    {
-      id: 'mock-8',
-      name: 'Smart Fitness Band',
-      slug: 'smart-fitness-band-2',
-      brand: 'FITLIFE STORE',
-      categoryTag: 'FITLIFE STORE',
-      imageUrl: '/images/cat_smartwatch.jpg',
-      rating: 4.5,
-      price: 3999,
-    },
-    // Row 3
-    {
-      id: 'mock-9',
-      name: 'Wireless Earbuds Pro',
-      slug: 'wireless-earbuds-pro-3',
-      brand: 'AEROTECH NEPAL',
-      categoryTag: 'AEROTECH NEPAL',
-      imageUrl: '/images/cat_earbuds.jpg',
-      discountBadge: '25% OFF',
-      rating: 4.8,
-      price: 4500,
-      comparePrice: 6000,
-    },
-    {
-      id: 'mock-10',
-      name: 'Himalayan Coffee Blend',
-      slug: 'himalayan-coffee-blend-3',
-      brand: 'HIMALAYAN BREWS',
-      categoryTag: 'HIMALAYAN BREWS',
-      imageUrl: '/images/cat_coffee.jpg',
-      rating: 4.9,
-      price: 1200,
-    },
-    {
-      id: 'mock-11',
-      name: 'Silk Dhaka Topi',
-      slug: 'silk-dhaka-topi-3',
-      brand: 'HERITAGE WEAVES',
-      categoryTag: 'HERITAGE WEAVES',
-      imageUrl: '/images/product_dhaka_topi.jpg',
-      discountBadge: '20% OFF',
-      rating: 4.7,
-      price: 2800,
-      comparePrice: 3500,
-    },
-    {
-      id: 'mock-12',
-      name: 'Smart Fitness Band',
-      slug: 'smart-fitness-band-3',
-      brand: 'FITLIFE STORE',
-      categoryTag: 'FITLIFE STORE',
-      imageUrl: '/images/cat_smartwatch.jpg',
-      rating: 4.5,
-      price: 3999,
-    },
-  ];
 
   useEffect(() => {
     const fetchDynamicData = async () => {
@@ -339,25 +160,30 @@ export const StorefrontPage: React.FC<{ onNavigateToCheckout?: () => void }> = (
         else if (res && Array.isArray(res.data)) list = res.data;
         else if (res && Array.isArray(res.products)) list = res.products;
 
-        if (list.length > 0) {
-          setProducts(
-            list.map((p: any) => ({
+        setProducts(
+          list.map((p: any) => {
+            const effectivePrice = Number(p.price || p.min_price || 0);
+            const compareAt = p.compareAtPrice && Number(p.compareAtPrice) > effectivePrice
+              ? Number(p.compareAtPrice)
+              : undefined;
+            return {
               id: p.id,
               name: p.name || p.title || 'Product',
               slug: p.slug || p.id,
-              categoryTag: (p.category || p.brand || 'AEROTECH NEPAL').toUpperCase(),
+              categoryTag: (p.seller || p.brand || p.category || 'EVEREST DIRECT').toUpperCase(),
               imageUrl: p.imageUrl || p.image || '/images/cat_smartwatch.jpg',
-              price: Number(p.price || p.min_price || 0),
-              comparePrice: p.price ? Math.round(Number(p.price) * 1.25) : undefined,
-              rating: p.rating || 4.8,
-              brand: (p.brand || 'AEROTECH NEPAL').toUpperCase(),
+              price: effectivePrice,
+              comparePrice: compareAt,
+              rating: typeof p.rating === 'number' ? p.rating : 4.8,
+              brand: (p.brand || p.seller || 'EVEREST DIRECT').toUpperCase(),
               description: p.description,
-              discountBadge: p.discountBadge || (p.price && Math.random() > 0.4 ? '25% OFF' : undefined),
-            }))
-          );
-        }
+              discountBadge: p.discountBadge || undefined,
+            };
+          })
+        );
       } catch (err) {
         console.warn('Failed to load dynamic storefront products:', err);
+        setProducts([]);
       } finally {
         setProductsLoading(false);
       }
@@ -372,6 +198,7 @@ export const StorefrontPage: React.FC<{ onNavigateToCheckout?: () => void }> = (
         }
       } catch (err) {
         console.warn('Failed to load dynamic storefront categories:', err);
+        setCategories([]);
       } finally {
         setCategoriesLoading(false);
       }
@@ -380,37 +207,36 @@ export const StorefrontPage: React.FC<{ onNavigateToCheckout?: () => void }> = (
     fetchDynamicData();
   }, []);
 
-  // Merge dynamic backend products with mockup fallback items to always display 12 cards
-  const displayProducts = [...products, ...fallbackMockupProducts].slice(0, 12);
+  // Strictly display real Admin & Vendor products from database (no dummy fallback items)
+  const displayProducts = products;
 
-  // Map dynamic categories with fallback
-  const displayCategories: CategoryCard[] = categories.length >= 4
-    ? categories.map((cat, i) => {
-        const fallback = defaultCategoryList[i % defaultCategoryList.length];
-        const s = `${cat.name} ${cat.slug || ''}`.toLowerCase();
-        let thumbnail = fallback.imageUrl;
-        if (s.includes('gadget') || s.includes('phone') || s.includes('tech') || s.includes('laptop') || s.includes('elect')) thumbnail = '/images/cat_earbuds.jpg';
-        else if (s.includes('food') || s.includes('groc') || s.includes('agro') || s.includes('tea') || s.includes('coffee')) thumbnail = '/images/cat_coffee.jpg';
-        else if (s.includes('fash') || s.includes('wear') || s.includes('cloth') || s.includes('shoe')) thumbnail = '/images/cat_fashion.jpg';
-        else if (s.includes('home') || s.includes('decor') || s.includes('cook') || s.includes('care')) thumbnail = '/images/cat_smartwatch.jpg';
+  // Map real database categories directly with smart category image selection
+  const displayCategories: CategoryCard[] = categories.map((cat) => {
+    const s = `${cat.name || ''} ${cat.slug || ''}`.toLowerCase();
+    let thumbnail = cat.imageUrl || '/images/cat_smartwatch.jpg';
+    if (!cat.imageUrl) {
+      if (s.includes('gadget') || s.includes('phone') || s.includes('tech') || s.includes('laptop') || s.includes('elect')) thumbnail = '/images/cat_earbuds.jpg';
+      else if (s.includes('food') || s.includes('groc') || s.includes('agro') || s.includes('tea') || s.includes('coffee') || s.includes('herb')) thumbnail = '/images/cat_coffee.jpg';
+      else if (s.includes('fash') || s.includes('wear') || s.includes('cloth') || s.includes('shoe') || s.includes('apparel')) thumbnail = '/images/cat_fashion.jpg';
+      else if (s.includes('handicraft') || s.includes('decor')) thumbnail = '/images/product_dhaka_topi.jpg';
+    }
+    const countNum = Number(cat.productCount || 0);
 
-        return {
-          id: cat.id,
-          tag: cat.code || fallback.tag,
-          itemCount: fallback.itemCount,
-          name: cat.name || fallback.name,
-          description: cat.description || fallback.description,
-          imageUrl: thumbnail,
-          link: `/products?categoryId=${cat.id}`,
-        };
-      })
-    : defaultCategoryList;
+    return {
+      id: cat.id,
+      tag: cat.code || (cat.name ? String(cat.name).split(' ')[0].toUpperCase() : 'CATEGORY'),
+      itemCount: countNum > 0 ? `${countNum} ${countNum === 1 ? 'Item' : 'Items'}` : 'Active',
+      name: cat.name || 'Category',
+      description: cat.description || `Browse verified ${cat.name || 'marketplace'} products from trusted sellers.`,
+      imageUrl: thumbnail,
+      link: `/products?categoryId=${cat.id}`,
+    };
+  });
 
-  // 4 visible categories per page
-  const visibleCategories = displayCategories.slice(catOffset, catOffset + 4);
-  if (visibleCategories.length < 4 && displayCategories.length >= 4) {
-    visibleCategories.push(...displayCategories.slice(0, 4 - visibleCategories.length));
-  }
+  // 4 visible categories per carousel window
+  const visibleCategories = displayCategories.length > 4
+    ? Array.from({ length: 4 }, (_, idx) => displayCategories[(catOffset + idx) % displayCategories.length])
+    : displayCategories;
 
   const toggleWishlist = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -553,8 +379,9 @@ export const StorefrontPage: React.FC<{ onNavigateToCheckout?: () => void }> = (
               <h1
                 className="hero-slide-title"
                 style={{
+                  fontFamily: 'var(--font-secondary)',
                   fontSize: '36px',
-                  fontWeight: 900,
+                  fontWeight: 700,
                   color: '#111827',
                   lineHeight: 1.18,
                   marginBottom: '12px',
@@ -736,22 +563,10 @@ export const StorefrontPage: React.FC<{ onNavigateToCheckout?: () => void }> = (
           <section>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '22px' }}>
               <div>
-                <div
-                  style={{
-                    color: '#E63946',
-                    fontSize: '11px',
-                    fontWeight: 800,
-                    letterSpacing: '1.2px',
-                    textTransform: 'uppercase',
-                    marginBottom: '4px',
-                  }}
-                >
-                  CATEGORIES
-                </div>
-                <h2 style={{ fontSize: '26px', fontWeight: 800, color: '#111827', margin: 0 }}>
+                <h2 style={{ fontFamily: 'var(--font-secondary)', fontSize: '28px', fontWeight: 700, color: '#111827', margin: 0, letterSpacing: '-0.01em' }}>
                   Shop by Category
                 </h2>
-                <div style={{ color: '#64748b', fontSize: '13.5px', marginTop: '2px' }}>
+                <div style={{ color: '#64748b', fontSize: '13.5px', marginTop: '4px' }}>
                   Curated picks loved by shoppers across Nepal
                 </div>
               </div>
@@ -888,7 +703,7 @@ export const StorefrontPage: React.FC<{ onNavigateToCheckout?: () => void }> = (
                 >
                   TOP SELECTIONS
                 </div>
-                <h2 style={{ fontSize: '26px', fontWeight: 800, color: '#111827', margin: 0 }}>
+                <h2 style={{ fontFamily: 'var(--font-secondary)', fontSize: '28px', fontWeight: 700, color: '#111827', margin: 0, letterSpacing: '-0.01em' }}>
                   Trending Products
                 </h2>
                 <div style={{ color: '#64748b', fontSize: '13.5px', marginTop: '2px' }}>
@@ -912,11 +727,47 @@ export const StorefrontPage: React.FC<{ onNavigateToCheckout?: () => void }> = (
                 onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#083B7A')}
                 onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#0B4EA2')}
               >
-                See all products
+                View all products
               </Link>
             </div>
 
-            {/* Dynamic & Mockup 4x3 Grid (12 Items) Matching Image 1 Exactly */}
+            {/* Dynamic Admin & Vendor Products 4-Column Grid */}
+            {productsLoading ? (
+              <div
+                className="responsive-grid-4"
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                  gap: '20px',
+                }}
+              >
+                {[1, 2, 3, 4].map((skeleton) => (
+                  <div
+                    key={skeleton}
+                    style={{
+                      height: '300px',
+                      borderRadius: '10px',
+                      backgroundColor: '#F8FAFC',
+                      border: '1px solid #EDE8E1',
+                    }}
+                  />
+                ))}
+              </div>
+            ) : displayProducts.length === 0 ? (
+              <div
+                style={{
+                  textAlign: 'center',
+                  padding: '48px 24px',
+                  borderRadius: '12px',
+                  border: '1px solid #EDE8E1',
+                  backgroundColor: '#FCFBF8',
+                  color: '#64748B',
+                  fontSize: '14px',
+                }}
+              >
+                No published products found yet. Products listed by Admin or Vendors will appear here automatically.
+              </div>
+            ) : (
             <div
               className="responsive-grid-4"
               style={{
@@ -1186,165 +1037,180 @@ export const StorefrontPage: React.FC<{ onNavigateToCheckout?: () => void }> = (
                 );
               })}
             </div>
+            )}
           </section>
         </div>
       </div>
 
       {/* ==================================================================== */}
-      {/* 3. RELIABLE DELIVERY ACROSS NEPAL (Soft Cream Band) */}
+      {/* 3. RELIABLE DELIVERY ACROSS NEPAL (Warm Cream Band) */}
       {/* ==================================================================== */}
       <section
         style={{
-          backgroundColor: '#FAF7F2',
-          padding: '52px 24px',
+          backgroundColor: '#FAF3E9',
+          padding: '54px 24px',
           width: '100%',
         }}
       >
         <div style={{ maxWidth: '1240px', margin: '0 auto', textAlign: 'center' }}>
-          <h2 style={{ fontSize: '28px', fontWeight: 900, color: '#111827', marginBottom: '8px' }}>
+          <h2 style={{ fontFamily: 'var(--font-secondary)', fontSize: '30px', fontWeight: 700, color: '#111827', margin: '0 0 8px 0', letterSpacing: '-0.01em' }}>
             Reliable Delivery Across Nepal
           </h2>
-          <p style={{ color: '#4b5563', fontSize: '14px', margin: '0 0 34px 0' }}>
-            Fast &amp; Safe delivery to Pokhara, Biratnagar, Kathmandu, and 70+ districts in Nepal
+          <p style={{ color: '#64748b', fontSize: '13.5px', margin: '0 0 34px 0' }}>
+            From Kathmandu to Pokhara, Biratnagar to Butwal - we deliver everywhere
           </p>
 
-          {/* 4 Stat Cards */}
+          {/* 4 Stat Cards with Uniform Soft-Peach Icon Boxes matching Mockup */}
           <div
             className="responsive-grid-4"
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(4, 1fr)',
+              gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
               gap: '18px',
             }}
           >
             <div
               style={{
                 backgroundColor: '#ffffff',
-                borderRadius: '14px',
-                padding: '18px 22px',
+                borderRadius: '12px',
+                padding: '18px 20px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '14px',
                 boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
-                border: '1px solid #f1ece4',
+                border: '1px solid #EFE8DD',
               }}
             >
               <div
                 style={{
-                  width: '42px',
-                  height: '42px',
+                  width: '44px',
+                  height: '44px',
                   borderRadius: '10px',
-                  backgroundColor: '#fef2f2',
-                  color: '#DC2626',
+                  backgroundColor: '#FFEAE3',
+                  color: '#E63946',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: '20px',
+                  flexShrink: 0,
                 }}
               >
-                📦
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                  <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                  <line x1="12" y1="22.08" x2="12" y2="12" />
+                </svg>
               </div>
               <div style={{ textAlign: 'left' }}>
-                <div style={{ fontSize: '17px', fontWeight: 900, color: '#111827' }}>50,000+</div>
-                <div style={{ fontSize: '12px', color: '#64748b' }}>Products Sold</div>
+                <div style={{ fontSize: '17px', fontWeight: 800, color: '#111827' }}>50,000+</div>
+                <div style={{ fontSize: '12px', color: '#64748b' }}>Products listed</div>
               </div>
             </div>
 
             <div
               style={{
                 backgroundColor: '#ffffff',
-                borderRadius: '14px',
-                padding: '18px 22px',
+                borderRadius: '12px',
+                padding: '18px 20px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '14px',
                 boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
-                border: '1px solid #f1ece4',
+                border: '1px solid #EFE8DD',
               }}
             >
               <div
                 style={{
-                  width: '42px',
-                  height: '42px',
+                  width: '44px',
+                  height: '44px',
                   borderRadius: '10px',
-                  backgroundColor: '#fff7ed',
-                  color: '#ea580c',
+                  backgroundColor: '#FFEAE3',
+                  color: '#E63946',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: '20px',
+                  flexShrink: 0,
                 }}
               >
-                🚚
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="1" y="3" width="15" height="13" />
+                  <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
+                  <circle cx="5.5" cy="18.5" r="2.5" />
+                  <circle cx="18.5" cy="18.5" r="2.5" />
+                </svg>
               </div>
               <div style={{ textAlign: 'left' }}>
-                <div style={{ fontSize: '17px', fontWeight: 900, color: '#111827' }}>24hr - 72hrs</div>
-                <div style={{ fontSize: '12px', color: '#64748b' }}>Express Delivery</div>
+                <div style={{ fontSize: '17px', fontWeight: 800, color: '#111827' }}>200+ Cities</div>
+                <div style={{ fontSize: '12px', color: '#64748b' }}>Covered Nationwide</div>
               </div>
             </div>
 
             <div
               style={{
                 backgroundColor: '#ffffff',
-                borderRadius: '14px',
-                padding: '18px 22px',
+                borderRadius: '12px',
+                padding: '18px 20px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '14px',
                 boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
-                border: '1px solid #f1ece4',
+                border: '1px solid #EFE8DD',
               }}
             >
               <div
                 style={{
-                  width: '42px',
-                  height: '42px',
+                  width: '44px',
+                  height: '44px',
                   borderRadius: '10px',
-                  backgroundColor: '#ecfdf5',
-                  color: '#059669',
+                  backgroundColor: '#FFEAE3',
+                  color: '#E63946',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: '20px',
+                  flexShrink: 0,
                 }}
               >
-                ⭐
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                </svg>
               </div>
               <div style={{ textAlign: 'left' }}>
-                <div style={{ fontSize: '17px', fontWeight: 900, color: '#111827' }}>99.2%</div>
-                <div style={{ fontSize: '12px', color: '#64748b' }}>Positive Reviews</div>
+                <div style={{ fontSize: '17px', fontWeight: 800, color: '#111827' }}>99.2%</div>
+                <div style={{ fontSize: '12px', color: '#64748b' }}>On-Time Delivery</div>
               </div>
             </div>
 
             <div
               style={{
                 backgroundColor: '#ffffff',
-                borderRadius: '14px',
-                padding: '18px 22px',
+                borderRadius: '12px',
+                padding: '18px 20px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '14px',
                 boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
-                border: '1px solid #f1ece4',
+                border: '1px solid #EFE8DD',
               }}
             >
               <div
                 style={{
-                  width: '42px',
-                  height: '42px',
+                  width: '44px',
+                  height: '44px',
                   borderRadius: '10px',
-                  backgroundColor: '#f5f3ff',
-                  color: '#7c3aed',
+                  backgroundColor: '#FFEAE3',
+                  color: '#E63946',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: '20px',
+                  flexShrink: 0,
                 }}
               >
-                🎧
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+                  <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+                </svg>
               </div>
               <div style={{ textAlign: 'left' }}>
-                <div style={{ fontSize: '17px', fontWeight: 900, color: '#111827' }}>24/7 Support</div>
+                <div style={{ fontSize: '17px', fontWeight: 800, color: '#111827' }}>24/7 Support</div>
                 <div style={{ fontSize: '12px', color: '#64748b' }}>Dedicated Helpline</div>
               </div>
             </div>
@@ -1353,332 +1219,378 @@ export const StorefrontPage: React.FC<{ onNavigateToCheckout?: () => void }> = (
       </section>
 
       {/* ==================================================================== */}
-      {/* 4. NEW ARRIVALS & MERCHANT PARTNERSHIP (Image 3) */}
+      {/* 4. NEW ARRIVAL PRODUCTS - MAN'S COLLECTIONS (Full-Width Warm Cream Band) */}
       {/* ==================================================================== */}
-      <div style={{ maxWidth: '1240px', margin: '0 auto', width: '100%', padding: '48px 20px 60px 20px' }}>
-
-          {/* NEW ARRIVAL PRODUCTS (Man's Collections) */}
-          <section>
-            <div style={{ marginBottom: '22px' }}>
-              <div
-                style={{
-                  color: '#E63946',
-                  fontSize: '11px',
-                  fontWeight: 800,
-                  letterSpacing: '1.2px',
-                  textTransform: 'uppercase',
-                  marginBottom: '4px',
-                }}
-              >
-                TOP SELECTIONS
-              </div>
-              <h2 style={{ fontSize: '26px', fontWeight: 800, color: '#111827', margin: 0 }}>
-                New Arrival Products
-              </h2>
-              <div style={{ color: '#64748b', fontSize: '13.5px', marginTop: '2px' }}>
-                Curated products loved by modern trendsetters.
-              </div>
-            </div>
-
-            {/* Large Black Men's Collection Banner */}
+      <section style={{ backgroundColor: '#FAF3E9', width: '100%', padding: '20px 0 60px 0' }}>
+        <div style={{ maxWidth: '1240px', margin: '0 auto', width: '100%', padding: '0 20px' }}>
+          <div style={{ marginBottom: '22px' }}>
             <div
               style={{
-                backgroundColor: '#16191E',
-                borderRadius: '20px',
-                overflow: 'hidden',
-                display: 'grid',
-                gridTemplateColumns: '1.1fr 1.2fr',
-                alignItems: 'center',
-                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.12)',
-                marginBottom: '48px',
+                color: '#E63946',
+                fontSize: '11px',
+                fontWeight: 800,
+                letterSpacing: '1.2px',
+                textTransform: 'uppercase',
+                marginBottom: '4px',
               }}
             >
-              {/* Left Copy */}
-              <div style={{ padding: '48px 48px' }}>
-                <h3
-                  style={{
-                    fontSize: '36px',
-                    fontWeight: 900,
-                    color: '#ffffff',
-                    marginBottom: '12px',
-                    letterSpacing: '-0.02em',
-                  }}
-                >
-                  Man's Collections
-                </h3>
-                <p style={{ color: '#cbd5e1', fontSize: '14.5px', marginBottom: '24px', maxWidth: '340px', lineHeight: 1.4 }}>
-                  Features man collections that give you another vibe.
-                </p>
-                <Link
-                  to="/products?category=apparel"
-                  style={{
-                    backgroundColor: '#DC2626',
-                    color: '#ffffff',
-                    fontWeight: 700,
-                    fontSize: '14px',
-                    padding: '12px 28px',
-                    borderRadius: '30px',
-                    textDecoration: 'none',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    boxShadow: '0 4px 14px rgba(220, 38, 38, 0.4)',
-                    transition: 'background-color 0.15s ease',
-                  }}
-                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#b91c1c')}
-                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#DC2626')}
-                >
-                  <span>Shop now</span>
-                  <span>→</span>
-                </Link>
-              </div>
-
-              {/* Right Sweater Image */}
-              <div style={{ height: '320px', overflow: 'hidden' }}>
-                <img
-                  src="/images/promo_sweater.jpg"
-                  alt="Man's Collections Knitted Sweater"
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                />
-              </div>
+              TOP SELECTIONS
             </div>
-
-            {/* Merchant Partnership Banner (Exact match to Image 3) */}
-            <div
-              style={{
-                backgroundColor: '#ffffff',
-                border: '1.5px solid #EAE5DE',
-                borderRadius: '20px',
-                overflow: 'hidden',
-                display: 'grid',
-                gridTemplateColumns: '0.95fr 1.25fr',
-                alignItems: 'center',
-                gap: '40px',
-                padding: '32px',
-                boxShadow: '0 2px 10px rgba(0,0,0,0.02)',
-                marginBottom: '54px',
-              }}
-            >
-              {/* Left Artisan Photo with Rounded Corners (Image 3) */}
-              <div style={{ height: '340px', borderRadius: '16px', overflow: 'hidden' }}>
-                <img
-                  src="/images/merchant_artisan.jpg"
-                  alt="Grow your business with Everest Pasal artisan merchant"
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                />
-              </div>
-
-              {/* Right Merchant Content (Image 3) */}
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-                <div
-                  style={{
-                    backgroundColor: '#EFF6FF',
-                    color: '#1D4ED8',
-                    border: '1px solid #DBEAFE',
-                    fontSize: '11.5px',
-                    fontWeight: 700,
-                    letterSpacing: '0.4px',
-                    padding: '4px 14px',
-                    borderRadius: '6px',
-                    marginBottom: '12px',
-                  }}
-                >
-                  Merchant Partnership
-                </div>
-                <h3 style={{ fontSize: '28px', fontWeight: 900, color: '#111827', margin: '0 0 12px 0', lineHeight: 1.25 }}>
-                  Grow Your Business with Everest Pasal
-                </h3>
-                <p style={{ color: '#64748b', fontSize: '13.5px', lineHeight: 1.55, margin: '0 0 22px 0' }}>
-                  Join thousands of local businesses and independent sellers reaching eager customers across all of Nepal.
-                  Benefit from easy onboarding, robust analytical toolsets, and our seamless fast-track logistics.
-                </p>
-
-                {/* 3 Value bullets with orange circular outline icons (Image 3) */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '26px', fontSize: '13.5px', color: '#334155', fontWeight: 600 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div
-                      style={{
-                        width: '24px',
-                        height: '24px',
-                        borderRadius: '50%',
-                        border: '1.5px solid #EA580C',
-                        color: '#EA580C',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: '12px',
-                        flexShrink: 0,
-                      }}
-                    >
-                      🏷️
-                    </div>
-                    <span>Free seller registration</span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div
-                      style={{
-                        width: '24px',
-                        height: '24px',
-                        borderRadius: '50%',
-                        border: '1.5px solid #EA580C',
-                        color: '#EA580C',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: '12px',
-                        flexShrink: 0,
-                      }}
-                    >
-                      🚚
-                    </div>
-                    <span>Nationwide delivery network</span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div
-                      style={{
-                        width: '24px',
-                        height: '24px',
-                        borderRadius: '50%',
-                        border: '1.5px solid #EA580C',
-                        color: '#EA580C',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: '12px',
-                        flexShrink: 0,
-                      }}
-                    >
-                      📊
-                    </div>
-                    <span>Real-time analytics dashboard</span>
-                  </div>
-                </div>
-
-                <Link
-                  to="/vendor"
-                  style={{
-                    backgroundColor: '#0B4EA2',
-                    color: '#ffffff',
-                    fontWeight: 700,
-                    fontSize: '13.5px',
-                    padding: '12px 28px',
-                    borderRadius: '8px',
-                    textDecoration: 'none',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    boxShadow: '0 4px 12px rgba(11, 78, 162, 0.25)',
-                    transition: 'background-color 0.15s ease',
-                  }}
-                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#083B7A')}
-                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#0B4EA2')}
-                >
-                  <span>Start Selling Today</span>
-                  <span>→</span>
-                </Link>
-              </div>
+            <h2 style={{ fontFamily: 'var(--font-secondary)', fontSize: '28px', fontWeight: 700, color: '#111827', margin: 0, letterSpacing: '-0.01em' }}>
+              New Arrival Products
+            </h2>
+            <div style={{ color: '#64748b', fontSize: '13.5px', marginTop: '2px' }}>
+              Curated picks loved by shoppers across Nepal
             </div>
-          </section>
+          </div>
 
-          {/* ==================================================================== */}
-          {/* 5. THREE VALUE PROPOSITIONS (Image 1 Circular Badges on Pure White) */}
-          {/* ==================================================================== */}
-          <section
+          {/* Large Dark Editorial Men's Collection Banner */}
+          <div
             style={{
+              backgroundColor: '#1B1D20',
+              borderRadius: '16px',
+              overflow: 'hidden',
               display: 'grid',
-              gridTemplateColumns: 'repeat(3, 1fr)',
-              gap: '24px',
-              textAlign: 'center',
-              padding: '36px 0 20px 0',
-              borderTop: '1px solid #F1ECE4',
+              gridTemplateColumns: '1fr 1.25fr',
+              alignItems: 'center',
+              boxShadow: '0 10px 28px rgba(0, 0, 0, 0.12)',
             }}
           >
-            {/* Badge 1 */}
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              <div
+            {/* Left Editorial Copy */}
+            <div style={{ padding: '48px 52px' }}>
+              <h3
                 style={{
-                  width: '56px',
-                  height: '56px',
-                  borderRadius: '50%',
-                  backgroundColor: '#FEF2F2',
-                  border: '1.5px solid #FECACA',
-                  color: '#DC2626',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '22px',
-                  marginBottom: '14px',
-                  boxShadow: '0 4px 12px rgba(220, 38, 38, 0.1)',
+                  fontFamily: 'var(--font-secondary)',
+                  fontSize: '42px',
+                  fontWeight: 700,
+                  color: '#ffffff',
+                  margin: '0 0 12px 0',
+                  lineHeight: 1.15,
+                  letterSpacing: '-0.01em',
                 }}
               >
-                🚚
-              </div>
-              <h4 style={{ fontSize: '13px', fontWeight: 800, color: '#111827', margin: '0 0 4px 0', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                FREE AND FAST DELIVERY
-              </h4>
-              <div style={{ fontSize: '12px', color: '#64748b' }}>
-                Free delivery for all orders over Rs. 2,000
-              </div>
+                Man&rsquo;s Collections
+              </h3>
+              <p style={{ color: '#D1D5DB', fontSize: '14.5px', margin: '0 0 26px 0', maxWidth: '330px', lineHeight: 1.5 }}>
+                Featured man collections that give you another vibe.
+              </p>
+              <Link
+                to="/products?category=apparel"
+                style={{
+                  backgroundColor: '#E63946',
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  fontSize: '13.5px',
+                  padding: '11px 24px',
+                  borderRadius: '6px',
+                  textDecoration: 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  boxShadow: '0 4px 14px rgba(230, 57, 70, 0.35)',
+                  transition: 'background-color 0.15s ease',
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#DC2626')}
+                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#E63946')}
+              >
+                <span>Shop now</span>
+                <span>→</span>
+              </Link>
             </div>
 
-            {/* Badge 2 */}
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              <div
-                style={{
-                  width: '56px',
-                  height: '56px',
-                  borderRadius: '50%',
-                  backgroundColor: '#FEF2F2',
-                  border: '1.5px solid #FECACA',
-                  color: '#DC2626',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '22px',
-                  marginBottom: '14px',
-                  boxShadow: '0 4px 12px rgba(220, 38, 38, 0.1)',
-                }}
-              >
-                🎧
-              </div>
-              <h4 style={{ fontSize: '13px', fontWeight: 800, color: '#111827', margin: '0 0 4px 0', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                24/7 CUSTOMER SERVICE
-              </h4>
-              <div style={{ fontSize: '12px', color: '#64748b' }}>
-                Friendly 24/7 customer support
-              </div>
+            {/* Right Sweater Image */}
+            <div style={{ height: '340px', overflow: 'hidden' }}>
+              <img
+                src="/images/promo_sweater.jpg"
+                alt="Man's Collections Knitted Sweater"
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              />
             </div>
-
-            {/* Badge 3 */}
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              <div
-                style={{
-                  width: '56px',
-                  height: '56px',
-                  borderRadius: '50%',
-                  backgroundColor: '#FEF2F2',
-                  border: '1.5px solid #FECACA',
-                  color: '#DC2626',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '22px',
-                  marginBottom: '14px',
-                  boxShadow: '0 4px 12px rgba(220, 38, 38, 0.1)',
-                }}
-              >
-                🛡️
-              </div>
-              <h4 style={{ fontSize: '13px', fontWeight: 800, color: '#111827', margin: '0 0 4px 0', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                MONEY BACK GUARANTEE
-              </h4>
-              <div style={{ fontSize: '12px', color: '#64748b' }}>
-                We return money within 7 days
-              </div>
-            </div>
-          </section>
+          </div>
         </div>
-      </div>
+      </section>
+
+      {/* ==================================================================== */}
+      {/* 5. GROW YOUR BUSINESS (Full-Width Pure White Band) */}
+      {/* ==================================================================== */}
+      <section style={{ backgroundColor: '#ffffff', width: '100%', padding: '64px 0' }}>
+        <div
+          style={{
+            maxWidth: '1240px',
+            margin: '0 auto',
+            width: '100%',
+            padding: '0 20px',
+            display: 'grid',
+            gridTemplateColumns: '0.95fr 1.15fr',
+            alignItems: 'center',
+            gap: '52px',
+          }}
+        >
+          {/* Left Artisan Store Photo */}
+          <div
+            style={{
+              height: '330px',
+              borderRadius: '16px',
+              overflow: 'hidden',
+              boxShadow: '0 10px 26px rgba(15, 23, 42, 0.08)',
+            }}
+          >
+            <img
+              src="/images/merchant_artisan.jpg"
+              alt="Grow your business with Everest Pasal artisan merchant"
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
+          </div>
+
+          {/* Right Merchant Content Directly on Pure White */}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+            <div
+              style={{
+                backgroundColor: '#EFF6FF',
+                color: '#1D4ED8',
+                fontSize: '11.5px',
+                fontWeight: 700,
+                letterSpacing: '0.3px',
+                padding: '5px 14px',
+                borderRadius: '999px',
+                marginBottom: '14px',
+              }}
+            >
+              Merchant Partnership
+            </div>
+            <h3 style={{ fontFamily: 'var(--font-secondary)', fontSize: '30px', fontWeight: 700, color: '#111827', margin: '0 0 12px 0', lineHeight: 1.25, letterSpacing: '-0.01em' }}>
+              Grow Your Business with Everest Pasal
+            </h3>
+            <p style={{ color: '#475569', fontSize: '13.5px', lineHeight: 1.6, margin: '0 0 22px 0', maxWidth: '520px' }}>
+              Join thousands of local businesses and independent sellers reaching eager customers across all of Nepal.
+              Benefit from easy onboarding, robust analytical toolsets, and our seamless fast-track logistics.
+            </p>
+
+            {/* 3 Clean Feature Checklist Rows */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '11px', marginBottom: '26px', fontSize: '13px', color: '#334155', fontWeight: 600 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <span
+                  style={{
+                    width: '20px',
+                    height: '20px',
+                    borderRadius: '50%',
+                    border: '1.5px solid #94A3B8',
+                    color: '#0B4EA2',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '11px',
+                    flexShrink: 0,
+                  }}
+                >
+                  ✓
+                </span>
+                <span>Free seller registration</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <span
+                  style={{
+                    width: '20px',
+                    height: '20px',
+                    borderRadius: '50%',
+                    border: '1.5px solid #94A3B8',
+                    color: '#0B4EA2',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '11px',
+                    flexShrink: 0,
+                  }}
+                >
+                  ✓
+                </span>
+                <span>Nationwide delivery network</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <span
+                  style={{
+                    width: '20px',
+                    height: '20px',
+                    borderRadius: '50%',
+                    border: '1.5px solid #94A3B8',
+                    color: '#0B4EA2',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '11px',
+                    flexShrink: 0,
+                  }}
+                >
+                  ✓
+                </span>
+                <span>Real-time analytics dashboard</span>
+              </div>
+            </div>
+
+            <Link
+              to="/vendor"
+              style={{
+                backgroundColor: '#0B4EA2',
+                color: '#ffffff',
+                fontWeight: 700,
+                fontSize: '13.5px',
+                padding: '12px 26px',
+                borderRadius: '8px',
+                textDecoration: 'none',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                boxShadow: '0 4px 12px rgba(11, 78, 162, 0.25)',
+                transition: 'background-color 0.15s ease',
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#083B7A')}
+              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#0B4EA2')}
+            >
+              <span>Start Selling Today</span>
+              <span>→</span>
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* ==================================================================== */}
+      {/* 6. THREE VALUE PROPOSITIONS (Full-Width Warm Cream Band) */}
+      {/* ==================================================================== */}
+      <section style={{ backgroundColor: '#FAF3E9', width: '100%', padding: '54px 20px' }}>
+        <div
+          style={{
+            maxWidth: '1040px',
+            margin: '0 auto',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: '32px',
+            textAlign: 'center',
+          }}
+        >
+          {/* Badge 1 */}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+            <div
+              style={{
+                width: '62px',
+                height: '62px',
+                borderRadius: '50%',
+                backgroundColor: '#FDE8E8',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginBottom: '16px',
+              }}
+            >
+              <div
+                style={{
+                  width: '44px',
+                  height: '44px',
+                  borderRadius: '50%',
+                  backgroundColor: '#E63946',
+                  color: '#ffffff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="1" y="3" width="15" height="13" />
+                  <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
+                  <circle cx="5.5" cy="18.5" r="2.5" />
+                  <circle cx="18.5" cy="18.5" r="2.5" />
+                </svg>
+              </div>
+            </div>
+            <h4 style={{ fontSize: '13px', fontWeight: 800, color: '#111827', margin: '0 0 6px 0', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+              FREE AND FAST DELIVERY
+            </h4>
+            <div style={{ fontSize: '12px', color: '#64748b' }}>
+              Free delivery for all orders over Rs. 2,000
+            </div>
+          </div>
+
+          {/* Badge 2 */}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+            <div
+              style={{
+                width: '62px',
+                height: '62px',
+                borderRadius: '50%',
+                backgroundColor: '#FDE8E8',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginBottom: '16px',
+              }}
+            >
+              <div
+                style={{
+                  width: '44px',
+                  height: '44px',
+                  borderRadius: '50%',
+                  backgroundColor: '#E63946',
+                  color: '#ffffff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+                  <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+                </svg>
+              </div>
+            </div>
+            <h4 style={{ fontSize: '13px', fontWeight: 800, color: '#111827', margin: '0 0 6px 0', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+              24/7 CUSTOMER SERVICE
+            </h4>
+            <div style={{ fontSize: '12px', color: '#64748b' }}>
+              Friendly 24/7 customer support
+            </div>
+          </div>
+
+          {/* Badge 3 */}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+            <div
+              style={{
+                width: '62px',
+                height: '62px',
+                borderRadius: '50%',
+                backgroundColor: '#FDE8E8',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginBottom: '16px',
+              }}
+            >
+              <div
+                style={{
+                  width: '44px',
+                  height: '44px',
+                  borderRadius: '50%',
+                  backgroundColor: '#E63946',
+                  color: '#ffffff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  <polyline points="9 12 11 14 15 10" />
+                </svg>
+              </div>
+            </div>
+            <h4 style={{ fontSize: '13px', fontWeight: 800, color: '#111827', margin: '0 0 6px 0', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+              MONEY BACK GUARANTEE
+            </h4>
+            <div style={{ fontSize: '12px', color: '#64748b' }}>
+              We return money within 7 days
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 };
 

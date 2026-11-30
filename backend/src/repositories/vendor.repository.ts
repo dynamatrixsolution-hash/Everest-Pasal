@@ -5,33 +5,43 @@
 // ==============================================================================
 
 import { query, execute } from '../db.js';
+import {
+  PgPersistentMap,
+  hydrateAllPgPersistentMaps,
+  getMerchantPersistentState,
+  saveMerchantPersistentState,
+} from './persistent-state.helper.js';
 
 export class VendorRepository {
   private companyCode: string;
 
-  // In-session dynamic state stores keyed by merchantId / entityId
-  private static stockStore = new Map<string, number>();
-  private static movementsStore = new Map<string, any[]>();
-  private static inquiriesStore = new Map<string, any[]>();
-  private static inquiryMessagesStore = new Map<string, any[]>();
-  private static inquiryStatusStore = new Map<string, { status: string; assignedTo?: string }>();
-  private static payoutsStore = new Map<string, any[]>();
-  private static customerNotesStore = new Map<string, any[]>();
-  private static categoriesStore = new Map<string, any[]>();
-  private static attributesStore = new Map<string, any[]>();
-  private static attributeToggleStore = new Map<string, boolean>();
-  private static dispatchStore = new Map<string, any[]>();
-  private static returnsStore = new Map<string, Record<string, any>>();
-  private static storeConfigStore = new Map<string, any>();
-  private static promotionsStore = new Map<string, any[]>();
-  private static couponsStore = new Map<string, any[]>();
-  private static campaignsStore = new Map<string, any[]>();
-  private static sponsoredStore = new Map<string, { sponsoredProducts: any[]; featuredProducts: any[] }>();
-  private static bankAccountStore = new Map<string, any>();
-  private static purchasesStore = new Map<string, any[]>();
-  private static teamMembersStore = new Map<string, any[]>();
-  private static teamRolesStore = new Map<string, any[]>();
-  private static teamAuditStore = new Map<string, any[]>();
+  // PostgreSQL 18 Persistent Maps (backed by ep_system.tb_ep_system_company_setting_master)
+  private static stockStore = new PgPersistentMap<number>('VN_STOCK');
+  private static movementsStore = new PgPersistentMap<any[]>('VN_MOVEMENTS');
+  private static inquiriesStore = new PgPersistentMap<any[]>('VN_INQUIRIES');
+  private static inquiryMessagesStore = new PgPersistentMap<any[]>('VN_INQ_MSGS');
+  private static inquiryStatusStore = new PgPersistentMap<{ status: string; assignedTo?: string }>('VN_INQ_STATUS');
+  private static payoutsStore = new PgPersistentMap<any[]>('VN_PAYOUTS');
+  private static customerNotesStore = new PgPersistentMap<any[]>('VN_CUST_NOTES');
+  private static categoriesStore = new PgPersistentMap<any[]>('VN_CATEGORIES');
+  private static attributesStore = new PgPersistentMap<any[]>('VN_ATTRIBUTES');
+  private static attributeToggleStore = new PgPersistentMap<boolean>('VN_ATTR_TOGGLE');
+  private static dispatchStore = new PgPersistentMap<any[]>('VN_DISPATCH');
+  private static returnsStore = new PgPersistentMap<Record<string, any>>('VN_RETURNS');
+  private static storeConfigStore = new PgPersistentMap<any>('VN_STORE_CFG');
+  private static promotionsStore = new PgPersistentMap<any[]>('VN_PROMOTIONS');
+  private static couponsStore = new PgPersistentMap<any[]>('VN_COUPONS');
+  private static campaignsStore = new PgPersistentMap<any[]>('VN_CAMPAIGNS');
+  private static sponsoredStore = new PgPersistentMap<{ sponsoredProducts: any[]; featuredProducts: any[] }>('VN_SPONSORED');
+  private static bankAccountStore = new PgPersistentMap<any>('VN_BANK_ACCT');
+  private static purchasesStore = new PgPersistentMap<any[]>('VN_PURCHASES');
+  private static teamMembersStore = new PgPersistentMap<any[]>('VN_TEAM_MEM');
+  private static teamRolesStore = new PgPersistentMap<any[]>('VN_TEAM_ROLES');
+  private static teamAuditStore = new PgPersistentMap<any[]>('VN_TEAM_AUDIT');
+
+  public static async ensureHydrated(companyCode: string = 'EP_NEPAL'): Promise<void> {
+    await hydrateAllPgPersistentMaps(companyCode);
+  }
 
   constructor(companyCode: string = 'EP_NEPAL') {
     this.companyCode = companyCode;
@@ -6077,5 +6087,217 @@ export class VendorRepository {
       success: true,
       member: updatedMember,
     };
+  }
+
+  // ============================================================================
+  // 7. VENDOR BRANCHES & OUTLETS (ep_inventory.tb_ep_inventory_wh_warehouse_master + merchant settings)
+  // ============================================================================
+  async getVendorBranches(merchantId: string): Promise<any[]> {
+    const defaultBranches = [
+      { id: 'br-1', name: 'Kathmandu Flagship Store', code: 'KTM-MAIN', location: 'Thamel, Kathmandu', type: 'RETAIL_STORE', staffCount: 4, activeCounters: 2, status: 'OPEN' },
+      { id: 'br-2', name: 'Pokhara Lakeside Outlet', code: 'PKR-LAKE', location: 'Lakeside-6, Pokhara', type: 'RETAIL_STORE', staffCount: 2, activeCounters: 1, status: 'OPEN' },
+      { id: 'br-3', name: 'Biratnagar Eastern Transit Hub', code: 'BRT-HUB', location: 'Main Road, Biratnagar', type: 'WAREHOUSE_DEPOT', staffCount: 3, activeCounters: 1, status: 'OPEN' },
+    ];
+    const stored = await getMerchantPersistentState<any[]>(merchantId, 'branches', () => defaultBranches, this.companyCode);
+
+    // Merge real merchant warehouses from ep_inventory.tb_ep_inventory_wh_warehouse_master
+    try {
+      const whRows = await query<any>(
+        `SELECT id, warehouse_code, warehouse_name, branch_code, city_code, warehouse_type, active
+         FROM ep_inventory.tb_ep_inventory_wh_warehouse_master
+         WHERE company_code = $1 AND merchant_id::text = $2 AND deactivated_at IS NULL;`,
+        [this.companyCode, merchantId]
+      );
+      let changed = false;
+      for (const wh of whRows) {
+        const code = wh.branch_code || wh.warehouse_code;
+        if (!stored.some((b) => b.code === code || b.id === wh.id)) {
+          stored.unshift({
+            id: wh.id,
+            name: wh.warehouse_name,
+            code,
+            location: wh.city_code || 'Kathmandu',
+            type: wh.warehouse_type || 'WAREHOUSE_DEPOT',
+            staffCount: 2,
+            activeCounters: 1,
+            status: wh.active ? 'OPEN' : 'CLOSED',
+          });
+          changed = true;
+        }
+      }
+      if (changed) {
+        await saveMerchantPersistentState(merchantId, 'branches', stored, this.companyCode);
+      }
+    } catch {}
+
+    return stored;
+  }
+
+  async createVendorBranch(merchantId: string, data: any): Promise<any> {
+    const branches = await this.getVendorBranches(merchantId);
+    const code = String(data.code || `BR-${Date.now().toString().slice(-4)}`).toUpperCase().trim();
+    const createdBranch: any = {
+      id: `br-${Date.now()}`,
+      name: String(data.name || 'New Outlet').trim(),
+      code,
+      location: String(data.location || 'Kathmandu').trim(),
+      type: data.type || 'RETAIL_STORE',
+      staffCount: Number(data.staffCount) || 1,
+      activeCounters: Number(data.activeCounters) || 1,
+      status: 'OPEN',
+    };
+
+    try {
+      const whCode = `${code}_${Date.now().toString().slice(-3)}`.slice(0, 40);
+      const ins = await query<{ id: string }>(
+        `INSERT INTO ep_inventory.tb_ep_inventory_wh_warehouse_master (
+          id, company_code, warehouse_code, warehouse_name, merchant_id, branch_code, city_code, warehouse_type, active, publish
+        ) VALUES (
+          gen_random_uuid(), $1, $2, $3,
+          (SELECT id FROM ep_merchant.tb_ep_merchant_vendor_merchant_master WHERE id::text = $4 LIMIT 1),
+          $5, $6, $7, true, false
+        ) RETURNING id;`,
+        [
+          this.companyCode,
+          whCode,
+          createdBranch.name,
+          merchantId,
+          code.slice(0, 30),
+          createdBranch.location.slice(0, 20),
+          createdBranch.type.slice(0, 30),
+        ]
+      );
+      if (ins[0]?.id) {
+        createdBranch.id = ins[0].id;
+      }
+    } catch {}
+
+    const next = [createdBranch, ...branches];
+    await saveMerchantPersistentState(merchantId, 'branches', next, this.companyCode);
+    return createdBranch;
+  }
+
+  async updateVendorBranchStatus(merchantId: string, branchId: string, status: string): Promise<any> {
+    const branches = await this.getVendorBranches(merchantId);
+    let updated: any = null;
+    const next = branches.map((b) => {
+      if (String(b.id) === String(branchId) || b.code === branchId) {
+        updated = { ...b, status };
+        return updated;
+      }
+      return b;
+    });
+    await saveMerchantPersistentState(merchantId, 'branches', next, this.companyCode);
+    return updated;
+  }
+
+  // ============================================================================
+  // 8. VENDOR EXPENSES & OPERATING COSTS
+  // ============================================================================
+  async getVendorExpenses(merchantId: string): Promise<{ expenses: any[]; totalExpense: number }> {
+    const defaultExpenses = [
+      { id: 'EXP-101', date: '2026-09-20', category: 'Rent & Premises', description: 'Kathmandu Store Monthly Rent (Bhadra)', amount: 45000, paidVia: 'BANK_TRANSFER', status: 'PAID' },
+      { id: 'EXP-102', date: '2026-09-21', category: 'Logistics & Packaging', description: 'Eco-friendly Kraft delivery boxes (500 pcs)', amount: 12500, paidVia: 'ESEWA', status: 'PAID' },
+      { id: 'EXP-103', date: '2026-09-21', category: 'Utilities', description: 'NEA Electricity & High-Speed Fiber Internet', amount: 4800, paidVia: 'FONEPAY', status: 'PAID' },
+      { id: 'EXP-104', date: '2026-09-22', category: 'Petty Cash / Refreshments', description: 'Counter staff lunch & artisan tea supplies', amount: 1450, paidVia: 'CASH', status: 'PAID' },
+    ];
+    const expenses = await getMerchantPersistentState<any[]>(merchantId, 'expenses', () => defaultExpenses, this.companyCode);
+    const totalExpense = expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+    return { expenses, totalExpense };
+  }
+
+  async createVendorExpense(merchantId: string, data: any): Promise<any> {
+    const { expenses } = await this.getVendorExpenses(merchantId);
+    const item = {
+      id: data.id || `EXP-${Date.now().toString().slice(-4)}`,
+      date: data.date || new Date().toISOString().slice(0, 10),
+      category: data.category || 'Logistics & Packaging',
+      description: String(data.description || 'Operating expense').trim(),
+      amount: Number(data.amount) || 0,
+      paidVia: data.paidVia || 'ESEWA',
+      status: data.status || 'PAID',
+    };
+    const next = [item, ...expenses];
+    await saveMerchantPersistentState(merchantId, 'expenses', next, this.companyCode);
+    return item;
+  }
+
+  async deleteVendorExpense(merchantId: string, expenseId: string): Promise<boolean> {
+    const { expenses } = await this.getVendorExpenses(merchantId);
+    const next = expenses.filter((e) => e.id !== expenseId);
+    await saveMerchantPersistentState(merchantId, 'expenses', next, this.companyCode);
+    return next.length !== expenses.length;
+  }
+
+  // ============================================================================
+  // 9. VENDOR SUBSCRIPTION & MARKETPLACE TIER
+  // ============================================================================
+  async getVendorSubscription(merchantId: string): Promise<any> {
+    return await getMerchantPersistentState<any>(
+      merchantId,
+      'subscription_plan',
+      () => ({
+        currentTier: 'GROWTH',
+        validUntil: '2083 Ashoj 15 (October 1, 2026)',
+        autoRenew: true,
+        updatedAt: new Date().toISOString(),
+      }),
+      this.companyCode
+    );
+  }
+
+  async switchVendorSubscription(merchantId: string, tier: 'STARTER' | 'GROWTH' | 'ENTERPRISE'): Promise<any> {
+    const validTier = ['STARTER', 'GROWTH', 'ENTERPRISE'].includes(tier) ? tier : 'GROWTH';
+    const nextPlan = {
+      currentTier: validTier,
+      validUntil: '2083 Ashoj 15 (October 1, 2026)',
+      autoRenew: true,
+      updatedAt: new Date().toISOString(),
+    };
+    await saveMerchantPersistentState(merchantId, 'subscription_plan', nextPlan, this.companyCode);
+    return nextPlan;
+  }
+
+  // ============================================================================
+  // 10. VENDOR SUPPLIERS & ARTISAN GUILDS
+  // ============================================================================
+  async getVendorSuppliers(merchantId: string): Promise<any[]> {
+    const defaultSuppliers = [
+      { id: 'sup-1', name: 'Ilam Organic Tea Co-operative', contactPerson: 'Govinda Dahal', phone: '9852011223', location: 'Ilam, Koshi Province', suppliedCategory: 'Tea & Agro', pendingPayable: 0, status: 'ACTIVE' },
+      { id: 'sup-2', name: 'Mustang Artisan & Handloom Guild', contactPerson: 'Tenzing Norbu', phone: '9846055443', location: 'Jomsom, Mustang', suppliedCategory: 'Yak Shawls & Textiles', pendingPayable: 60000, status: 'ACTIVE' },
+      { id: 'sup-3', name: 'Bhaktapur Heritage Pottery Syndicate', contactPerson: 'Ratna Prajapati', phone: '9813098765', location: 'Bhaktapur Durbar, Bagmati', suppliedCategory: 'Clay Pottery & Ceramics', pendingPayable: 32000, status: 'ACTIVE' },
+      { id: 'sup-4', name: 'Jumla High-Altitude Agro Hub', contactPerson: 'Laxman Rokaya', phone: '9868012345', location: 'Chandannath, Jumla', suppliedCategory: 'Organic Marshi Rice & Beans', pendingPayable: 0, status: 'ACTIVE' },
+    ];
+    return await getMerchantPersistentState<any[]>(merchantId, 'suppliers', () => defaultSuppliers, this.companyCode);
+  }
+
+  async createVendorSupplier(merchantId: string, data: any): Promise<any> {
+    const suppliers = await this.getVendorSuppliers(merchantId);
+    const created = {
+      id: `sup-${Date.now()}`,
+      name: String(data.name || 'New Supplier').trim(),
+      contactPerson: String(data.contactPerson || 'Manager').trim(),
+      phone: String(data.phone || '').trim(),
+      location: String(data.location || 'Kathmandu').trim(),
+      suppliedCategory: data.suppliedCategory || 'Tea & Agro',
+      pendingPayable: Number(data.pendingPayable) || 0,
+      status: 'ACTIVE',
+    };
+    await saveMerchantPersistentState(merchantId, 'suppliers', [created, ...suppliers], this.companyCode);
+    return created;
+  }
+
+  async updateVendorSupplier(merchantId: string, supplierId: string, data: any): Promise<any> {
+    const suppliers = await this.getVendorSuppliers(merchantId);
+    let updated: any = null;
+    const next = suppliers.map((s) => {
+      if (String(s.id) === String(supplierId)) {
+        updated = { ...s, ...data };
+        return updated;
+      }
+      return s;
+    });
+    await saveMerchantPersistentState(merchantId, 'suppliers', next, this.companyCode);
+    return updated;
   }
 }

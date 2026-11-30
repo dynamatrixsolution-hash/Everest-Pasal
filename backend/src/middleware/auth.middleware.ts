@@ -4,7 +4,11 @@ import crypto from 'crypto';
 import { AuthenticatedRequest, UserContext, sendError } from '../types/context.js';
 import { UserRepository } from '../repositories/user.repository.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'everest-pasal-enterprise-secret-2026';
+const RESOLVED_JWT_SECRET = (process.env.JWT_SECRET || '').trim();
+if (process.env.NODE_ENV === 'production' && !RESOLVED_JWT_SECRET) {
+  throw new Error('FATAL: JWT_SECRET environment variable must be configured in production.');
+}
+export const JWT_SECRET = RESOLVED_JWT_SECRET || 'everest-pasal-enterprise-secret-2026';
 
 export interface TokenPayload {
   userId: string;
@@ -59,7 +63,7 @@ export async function authenticate(req: any, res: Response, next: NextFunction):
     const defaultRole = (decoded.userType || 'CUSTOMER').toUpperCase();
     const effectiveRoles = roleCodes.length > 0
       ? roleCodes
-      : (userRow?.user_type ? [userRow.user_type] : [defaultRole, 'VENDOR', 'SELLER']);
+      : [String(userRow?.user_type || defaultRole).toUpperCase()];
 
     const userContext: UserContext = {
       id: userRow?.id || decoded.userId || 'usr-default',

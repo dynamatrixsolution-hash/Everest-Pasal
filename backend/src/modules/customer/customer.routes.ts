@@ -2,6 +2,8 @@ import { Router } from 'express';
 import {
   getCustomerProfileHandler,
   updateCustomerProfileHandler,
+  getCustomerPreferencesHandler,
+  updateCustomerPreferencesHandler,
   getCustomerAddressesHandler,
   createCustomerAddressHandler,
   deleteCustomerAddressHandler,
@@ -15,6 +17,8 @@ router.use(authenticate);
 
 router.get('/profile', getCustomerProfileHandler);
 router.patch('/profile', updateCustomerProfileHandler);
+router.get('/preferences', getCustomerPreferencesHandler);
+router.put('/preferences', updateCustomerPreferencesHandler);
 router.get('/addresses', getCustomerAddressesHandler);
 router.post(
   '/addresses',

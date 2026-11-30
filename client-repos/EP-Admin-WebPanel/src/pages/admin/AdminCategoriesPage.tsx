@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { ApiClient } from '../../api/client.js';
 import { exportToCsv } from '../../utils/documentExport.js';
+import { ImageUploadInput } from '../../components/Common/ImageUploadInput.js';
 
 interface CategoryItem {
   id: string;
@@ -173,7 +174,7 @@ export const AdminCategoriesPage: React.FC = () => {
   const fetchCategories = async () => {
     try {
       setLoading(true);
-      const res = await ApiClient.get<any>('/admin/catalog/categories');
+      const res = await ApiClient.get<any>('/api/v1/admin/catalog/categories');
       if (res && res.categories && res.categories.length > 0) {
         setCategories(
           res.categories.map((c: any) => ({
@@ -243,7 +244,7 @@ export const AdminCategoriesPage: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      const res = await ApiClient.post<any>('/admin/catalog/categories', {
+      const res = await ApiClient.post<any>('/api/v1/admin/catalog/categories', {
         ...addForm,
         hierarchy: addForm.hierarchy || addForm.name,
       });
@@ -301,7 +302,7 @@ export const AdminCategoriesPage: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      await ApiClient.put(`/admin/catalog/categories/${editingCategory.id}`, editingCategory);
+      await ApiClient.put(`/api/v1/admin/catalog/categories/${editingCategory.id}`, editingCategory);
       setCategories((prev) =>
         prev.map((c) => (c.id === editingCategory.id ? { ...editingCategory, updated: 'Just now' } : c))
       );
@@ -324,7 +325,7 @@ export const AdminCategoriesPage: React.FC = () => {
     setIsSubmitting(true);
     try {
       const nextStatus = action === 'APPROVE' ? 'Active' : 'Draft';
-      await ApiClient.put(`/admin/catalog/categories/${reviewingCategory.id}`, {
+      await ApiClient.put(`/api/v1/admin/catalog/categories/${reviewingCategory.id}`, {
         status: nextStatus,
       });
 
@@ -1187,27 +1188,14 @@ export const AdminCategoriesPage: React.FC = () => {
                 </div>
               </div>
 
-              <div style={{ marginBottom: '20px' }}>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#0F172A', marginBottom: '6px' }}>
-                  Cover Image URL
-                </label>
-                <input
-                  type="url"
-                  placeholder="https://images.unsplash.com/..."
-                  value={addForm.image}
-                  onChange={(e) => setAddForm({ ...addForm, image: e.target.value })}
-                  style={{
-                    width: '100%',
-                    padding: '9px 12px',
-                    borderRadius: '8px',
-                    border: '1px solid #CBD5E1',
-                    fontSize: '13px',
-                    boxSizing: 'border-box',
-                    outline: 'none',
-                    fontFamily: "'Poppins', sans-serif",
-                  }}
-                />
-              </div>
+              <ImageUploadInput
+                label="Cover Image"
+                category="categories"
+                value={addForm.image}
+                onChange={(url) => setAddForm({ ...addForm, image: url })}
+                helperText="Upload category thumbnail or banner (PNG, JPG, WebP up to 15MB)"
+                placeholder="https://images.unsplash.com/..."
+              />
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
                 <button

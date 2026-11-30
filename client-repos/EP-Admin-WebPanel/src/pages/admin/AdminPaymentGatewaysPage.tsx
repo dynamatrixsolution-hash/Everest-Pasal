@@ -16,8 +16,10 @@ import {
   Key,
   Globe,
   Sliders,
+  Download,
 } from 'lucide-react';
 import { ApiClient } from '../../api/client.js';
+import { openExportDialog } from '../../utils/documentExport.js';
 
 interface PaymentGatewayItem {
   id: string;
@@ -263,7 +265,44 @@ export const AdminPaymentGatewaysPage: React.FC = () => {
             Configure payment providers, review connection status, and manage payment-method coverage for checkout. Available regional providers can be added, configured, and reviewed before activation.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '12px' }}>
+        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+          <button
+            onClick={() =>
+              openExportDialog({
+                filename: `Everest_Pasal_Payment_Gateways_${new Date().toISOString().slice(0, 10)}`,
+                title: 'Everest Pasal - Payment Gateways Configuration Report',
+                subtitle: 'System Admin Control Center • Payment Management',
+                headers: ['Gateway ID', 'Provider', 'Region', 'Payment Type', 'Currency', 'Environment', 'Connection', 'Setup Status'],
+                rows: filteredGateways.map((g) => [
+                  g.id,
+                  g.provider,
+                  g.region,
+                  g.paymentType,
+                  g.currency,
+                  g.environment,
+                  g.connection,
+                  g.setup,
+                ]),
+              })
+            }
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '9px 16px',
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #CBD5E1',
+              borderRadius: '8px',
+              color: '#0F172A',
+              fontSize: '13px',
+              fontWeight: 500,
+              cursor: 'pointer',
+            }}
+          >
+            <Download size={15} color="#64748B" />
+            <span>Export</span>
+          </button>
+
           <button
             onClick={() => setAddProviderModalOpen(true)}
             style={{

@@ -6,7 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { ApiClient } from '../../api/client.js';
 import { useRouter } from '../../router/index.js';
-import { exportToPdf, exportToCsv, exportToDocx } from '../../utils/documentExport.js';
+import { exportToPdf, exportToCsv, exportToDocx, openExportDialog } from '../../utils/documentExport.js';
 import {
   Download,
   ChevronDown,
@@ -50,19 +50,30 @@ export const AdminOverviewPage: React.FC = () => {
     fetchOverview();
   }, [timeframe]);
 
-  const handleExport = (format: 'pdf' | 'csv' | 'docx' = 'pdf') => {
+  const handleExport = (format?: 'pdf' | 'csv' | 'docx') => {
     const filename = `Everest_Pasal_Marketplace_Overview_${Date.now()}`;
     const headers = ['Metric Area', 'Value / Volume', 'Change / Severity', 'Notes'];
     const rows = [
-      ['Gross Revenue (This Month)', 'NPR 12,847,500', '+12.5%', '3,842 orders'],
-      ['Pending Vendor Registrations', '12 vendors', '59 items pending', 'Awaiting review'],
-      ['Pending Product Moderation', '47 products', 'Action required', 'Catalogue verification'],
-      ['Open Support Exceptions', '23 cases', 'Critical', 'Level 1 assignment'],
-      ['Failed Deliveries', '5 orders', 'High', 'Courier handover issue'],
-      ['Pending Refunds', '8 requests', 'Medium', 'Customer return queue'],
-      ['Active Vendors', '156 vendors', 'Stable', 'Live & operational'],
-      ['Registered Customers', '28,491 accounts', '+8.2%', 'Active marketplace accounts'],
+      ['Gross Revenue (This Month)', operational.marketplaceHealth.grossRevenueFormatted, `+${operational.marketplaceHealth.growthPct}%`, `${operational.marketplaceHealth.totalOrders} orders`],
+      ['Pending Vendor Registrations', `${operational.pendingApprovals.vendorsCount} vendors`, `${operational.pendingApprovals.totalPending} items pending`, 'Awaiting review'],
+      ['Pending Product Moderation', `${operational.pendingApprovals.productsCount} products`, 'Action required', 'Catalogue verification'],
+      ['Open Support Exceptions', `${operational.supportExceptions.openCases} cases`, 'Critical', 'Level 1 assignment'],
+      ['Failed Deliveries', `${operational.supportExceptions.failedDeliveries} orders`, 'High', 'Courier handover issue'],
+      ['Pending Refunds', `${operational.supportExceptions.refundsPending} requests`, 'Medium', 'Customer return queue'],
+      ['Active Vendors', `${data?.marketplaceStats?.activeVendors ?? 156} vendors`, 'Stable', 'Live & operational'],
+      ['Registered Customers', `${data?.marketplaceStats?.registeredCustomers ?? '28,491'} accounts`, '+8.2%', 'Active marketplace accounts'],
     ];
+
+    if (!format) {
+      openExportDialog({
+        filename,
+        title: 'Everest Pasal - Platform Executive Overview',
+        subtitle: `Timeframe: ${timeframe.replace('_', ' ')} • Generated ${new Date().toLocaleDateString()}`,
+        headers,
+        rows,
+      });
+      return;
+    }
 
     if (format === 'csv') {
       exportToCsv({
@@ -71,6 +82,7 @@ export const AdminOverviewPage: React.FC = () => {
         subtitle: `Timeframe: ${timeframe.replace('_', ' ')} • Generated ${new Date().toLocaleDateString()}`,
         headers,
         rows,
+        skipFormatPicker: true,
       });
     } else if (format === 'docx') {
       exportToDocx({
@@ -248,7 +260,7 @@ export const AdminOverviewPage: React.FC = () => {
 
           {/* Export Report Red Button */}
           <button
-            onClick={() => handleExport('pdf')}
+            onClick={() => handleExport()}
             style={{
               backgroundColor: '#E63946',
               color: '#FFFFFF',

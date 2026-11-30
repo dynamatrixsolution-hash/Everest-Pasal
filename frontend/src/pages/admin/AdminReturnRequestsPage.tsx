@@ -86,7 +86,7 @@ export const AdminReturnRequestsPage: React.FC = () => {
       if (reasonFilter !== 'All reasons') params.append('reason', reasonFilter);
       if (activeTab !== 'all') params.append('tab', activeTab);
 
-      const res: any = await ApiClient.get(`/admin/returns/requests?${params.toString()}`);
+      const res: any = await ApiClient.get(`/api/v1/admin/returns/requests?${params.toString()}`);
       if (res && res.data) {
         if (res.data.kpis) setKpis(res.data.kpis);
         if (res.data.requests) setRequests(res.data.requests);
@@ -150,7 +150,7 @@ export const AdminReturnRequestsPage: React.FC = () => {
     setFormError('');
     setIsSubmitting(true);
     try {
-      await ApiClient.post('/admin/returns/requests', {
+      await ApiClient.post('/api/v1/admin/returns/requests', {
         customer: newCustomer,
         phone: newPhone,
         orderId: newOrderId,

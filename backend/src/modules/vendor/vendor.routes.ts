@@ -69,11 +69,25 @@ const resolveVendorMerchant = async (req: Request, res: Response, next: any) => 
   try {
     const user = (req as any).user;
     const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    await VendorRepository.ensureHydrated(companyCode);
     const vendorRepo = new VendorRepository(companyCode);
     let vendor = user?.id ? await vendorRepo.getVendorByUserId(user.id) : null;
 
     if (!vendor) {
-      // Find the first active merchant in the company or fallback to default merchant
+      const roles: string[] = Array.isArray(user?.roles) ? user.roles.map((r: string) => String(r).toUpperCase()) : [];
+      const isAdmin = roles.includes('ADMIN') || roles.includes('SUPER_ADMIN') || ['ADMIN', 'SUPER_ADMIN'].includes(String(user?.userType || '').toUpperCase());
+
+      if (!isAdmin) {
+        sendError(
+          res,
+          'VENDOR_STORE_NOT_FOUND',
+          'No merchant store is linked to this account. Complete vendor onboarding first.',
+          403
+        );
+        return;
+      }
+
+      // Admin preview / platform operations fallback only
       const firstMerchant = await query<any>(
         `SELECT m.*, s.store_name, s.id as store_id 
          FROM ep_merchant.tb_ep_merchant_vendor_merchant_master m
@@ -90,15 +104,8 @@ const resolveVendorMerchant = async (req: Request, res: Response, next: any) => 
           trade_name: firstMerchant[0].store_name || firstMerchant[0].merchant_name,
         };
       } else {
-        vendor = {
-          id: '00000000-0000-0000-0000-000000000001',
-          company_code: companyCode,
-          merchant_name: 'Manish Electronics',
-          trade_name: 'Manish Electronics',
-          merchant_type: 'SELLER',
-          onboarding_status: 'APPROVED',
-          active: true,
-        };
+        sendError(res, 'VENDOR_STORE_NOT_FOUND', 'No active merchant store found in company.', 404);
+        return;
       }
     }
 
@@ -106,14 +113,7 @@ const resolveVendorMerchant = async (req: Request, res: Response, next: any) => 
     (req as any).merchantId = vendor.id;
     next();
   } catch (error: any) {
-    (req as any).vendor = {
-      id: '00000000-0000-0000-0000-000000000001',
-      company_code: 'EP_NEPAL',
-      merchant_name: 'Manish Electronics',
-      trade_name: 'Manish Electronics',
-    };
-    (req as any).merchantId = '00000000-0000-0000-0000-000000000001';
-    next();
+    sendError(res, 'VENDOR_CONTEXT_ERROR', 'Failed to resolve merchant store context.', 500);
   }
 };
 
@@ -1026,6 +1026,142 @@ router.patch(['/team/:id', '/users-roles/:id'], async (req: Request, res: Respon
     sendSuccess(res, data, 'Team member updated successfully', 200);
   } catch (error: any) {
     sendError(res, 'UPDATE_TEAM_MEMBER_FAILED', error.message, 400);
+  }
+});
+
+// ==============================================================================
+// 7. BRANCHES, EXPENSES, SUBSCRIPTIONS & SUPPLIERS ROUTES
+// ==============================================================================
+
+router.get('/branches', async (req: Request, res: Response) => {
+  try {
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const merchantId = (req as any).merchantId;
+    const vendorRepo = new VendorRepository(companyCode);
+    const branches = await vendorRepo.getVendorBranches(merchantId);
+    sendSuccess(res, { branches }, 'Vendor branches retrieved', 200);
+  } catch (error: any) {
+    sendError(res, 'FETCH_BRANCHES_FAILED', error.message, 500);
+  }
+});
+
+router.post('/branches', async (req: Request, res: Response) => {
+  try {
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const merchantId = (req as any).merchantId;
+    const vendorRepo = new VendorRepository(companyCode);
+    const branch = await vendorRepo.createVendorBranch(merchantId, req.body);
+    sendSuccess(res, branch, 'Branch opened successfully', 201);
+  } catch (error: any) {
+    sendError(res, 'CREATE_BRANCH_FAILED', error.message, 400);
+  }
+});
+
+router.patch('/branches/:id/status', async (req: Request, res: Response) => {
+  try {
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const merchantId = (req as any).merchantId;
+    const vendorRepo = new VendorRepository(companyCode);
+    const updated = await vendorRepo.updateVendorBranchStatus(merchantId, String(req.params.id), req.body.status || 'OPEN');
+    sendSuccess(res, updated, 'Branch status updated', 200);
+  } catch (error: any) {
+    sendError(res, 'UPDATE_BRANCH_FAILED', error.message, 400);
+  }
+});
+
+router.get('/expenses', async (req: Request, res: Response) => {
+  try {
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const merchantId = (req as any).merchantId;
+    const vendorRepo = new VendorRepository(companyCode);
+    const data = await vendorRepo.getVendorExpenses(merchantId);
+    sendSuccess(res, data, 'Vendor expenses retrieved', 200);
+  } catch (error: any) {
+    sendError(res, 'FETCH_EXPENSES_FAILED', error.message, 500);
+  }
+});
+
+router.post('/expenses', async (req: Request, res: Response) => {
+  try {
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const merchantId = (req as any).merchantId;
+    const vendorRepo = new VendorRepository(companyCode);
+    const item = await vendorRepo.createVendorExpense(merchantId, req.body);
+    sendSuccess(res, item, 'Expense recorded successfully', 201);
+  } catch (error: any) {
+    sendError(res, 'CREATE_EXPENSE_FAILED', error.message, 400);
+  }
+});
+
+router.delete('/expenses/:id', async (req: Request, res: Response) => {
+  try {
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const merchantId = (req as any).merchantId;
+    const vendorRepo = new VendorRepository(companyCode);
+    const deleted = await vendorRepo.deleteVendorExpense(merchantId, String(req.params.id));
+    sendSuccess(res, { deleted }, 'Expense deleted', 200);
+  } catch (error: any) {
+    sendError(res, 'DELETE_EXPENSE_FAILED', error.message, 400);
+  }
+});
+
+router.get(['/subscription', '/subscriptions'], async (req: Request, res: Response) => {
+  try {
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const merchantId = (req as any).merchantId;
+    const vendorRepo = new VendorRepository(companyCode);
+    const plan = await vendorRepo.getVendorSubscription(merchantId);
+    sendSuccess(res, plan, 'Vendor subscription retrieved', 200);
+  } catch (error: any) {
+    sendError(res, 'FETCH_SUBSCRIPTION_FAILED', error.message, 500);
+  }
+});
+
+router.post(['/subscription/switch', '/subscriptions/switch'], async (req: Request, res: Response) => {
+  try {
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const merchantId = (req as any).merchantId;
+    const vendorRepo = new VendorRepository(companyCode);
+    const plan = await vendorRepo.switchVendorSubscription(merchantId, req.body.tier);
+    sendSuccess(res, plan, 'Vendor subscription updated', 200);
+  } catch (error: any) {
+    sendError(res, 'SWITCH_SUBSCRIPTION_FAILED', error.message, 400);
+  }
+});
+
+router.get('/suppliers', async (req: Request, res: Response) => {
+  try {
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const merchantId = (req as any).merchantId;
+    const vendorRepo = new VendorRepository(companyCode);
+    const suppliers = await vendorRepo.getVendorSuppliers(merchantId);
+    sendSuccess(res, { suppliers }, 'Vendor suppliers retrieved', 200);
+  } catch (error: any) {
+    sendError(res, 'FETCH_SUPPLIERS_FAILED', error.message, 500);
+  }
+});
+
+router.post('/suppliers', async (req: Request, res: Response) => {
+  try {
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const merchantId = (req as any).merchantId;
+    const vendorRepo = new VendorRepository(companyCode);
+    const created = await vendorRepo.createVendorSupplier(merchantId, req.body);
+    sendSuccess(res, created, 'Supplier added successfully', 201);
+  } catch (error: any) {
+    sendError(res, 'CREATE_SUPPLIER_FAILED', error.message, 400);
+  }
+});
+
+router.patch('/suppliers/:id', async (req: Request, res: Response) => {
+  try {
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const merchantId = (req as any).merchantId;
+    const vendorRepo = new VendorRepository(companyCode);
+    const updated = await vendorRepo.updateVendorSupplier(merchantId, String(req.params.id), req.body);
+    sendSuccess(res, updated, 'Supplier updated successfully', 200);
+  } catch (error: any) {
+    sendError(res, 'UPDATE_SUPPLIER_FAILED', error.message, 400);
   }
 });
 

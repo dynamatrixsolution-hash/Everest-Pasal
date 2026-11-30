@@ -312,7 +312,7 @@ export const VendorProductsPage: React.FC = () => {
     if (!file) return;
     try {
       setIsUploadingImage(true);
-      const res = await uploadImageFile(file);
+      const res = await uploadImageFile(file, { category: 'products' });
       if (res.url) {
         setFormData((prev) => ({ ...prev, imageUrl: res.url }));
       }

@@ -69,7 +69,7 @@ export const CustomerLayout: React.FC<CustomerLayoutProps> = ({ children }) => {
   };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#FAF3E9', color: '#0f172a', fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }}>
+    <div className="customer-portal" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#FAF3E9', color: '#0f172a', fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }}>
       {/* 1. TOP RED ANNOUNCEMENT STRIP (Exact Image Mockup) */}
       <div
         className="site-announcement-strip"
@@ -296,21 +296,28 @@ export const CustomerLayout: React.FC<CustomerLayoutProps> = ({ children }) => {
                     backgroundColor: 'transparent',
                     color: '#0A3871',
                     border: '1.5px solid #0A3871',
-                    padding: '7px 18px',
+                    padding: '7px 16px',
                     borderRadius: '6px',
                     fontSize: '13.5px',
                     fontWeight: 600,
                     textDecoration: 'none',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '4px',
+                    gap: '6px',
                     transition: 'background-color 0.15s ease',
                   }}
-                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'rgba(10, 56, 113, 0.05)')}
-                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = 'rgba(10, 56, 113, 0.05)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = 'transparent';
+                  }}
                 >
                   <span>Track Order</span>
-                  <span style={{ fontSize: '13px' }}>📍</span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                    <circle cx="12" cy="10" r="3"></circle>
+                  </svg>
                 </Link>
               </div>
             ) : (
@@ -377,13 +384,12 @@ export const CustomerLayout: React.FC<CustomerLayoutProps> = ({ children }) => {
                       }}
                     >
                       <img
-                        src="/images/vendor_avatar.jpg"
-                        alt={user?.fullName || 'John Cena'}
+                        src={user?.avatarUrl || '/images/vendor_avatar.jpg'}
+                        alt={user?.fullName || 'User Profile'}
                         style={{
                           width: '100%',
                           height: '100%',
                           objectFit: 'cover',
-                          filter: 'grayscale(100%)',
                         }}
                         onError={(e) => {
                           (e.target as HTMLElement).style.display = 'none';
@@ -553,14 +559,13 @@ export const CustomerLayout: React.FC<CustomerLayoutProps> = ({ children }) => {
           </div>
         </div>
 
-        {/* 3. CATEGORY NAVIGATION SUB-BAR (No horizontal scrolling or scrollbars) */}
+        {/* 3. CATEGORY NAVIGATION SUB-BAR */}
         <div
           style={{
             backgroundColor: '#FAF3E9',
-            borderTop: '1px solid #ECE3D4',
             borderBottom: '1px solid #ECE3D4',
             padding: '10px 24px',
-            overflow: 'hidden',
+            overflowX: 'auto',
           }}
         >
           <div
@@ -571,7 +576,7 @@ export const CustomerLayout: React.FC<CustomerLayoutProps> = ({ children }) => {
               display: 'flex',
               alignItems: 'center',
               gap: '18px',
-              overflow: 'hidden',
+              overflowX: 'auto',
               whiteSpace: 'nowrap',
               fontSize: '13px',
             }}
@@ -642,10 +647,10 @@ export const CustomerLayout: React.FC<CustomerLayoutProps> = ({ children }) => {
         {children}
       </main>
 
-      {/* 4. UNIFIED OFFICIAL FOOTER (Exact Navy Theme Matching Image Mockup) */}
+      {/* 4. UNIFIED OFFICIAL FOOTER (Exact Everest Royal Blue Theme Matching Mockup) */}
       <footer
         style={{
-          backgroundColor: '#0A4275',
+          backgroundColor: '#0B4EA2',
           color: '#ffffff',
           marginTop: 'auto',
           padding: '52px 24px 0 24px',
@@ -805,47 +810,86 @@ export const CustomerLayout: React.FC<CustomerLayoutProps> = ({ children }) => {
             >
               DOWNLOAD APP
             </h5>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {/* Google Play Button */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              {/* Scannable App QR Block matching Reference Mockup */}
               <div
                 style={{
-                  backgroundColor: '#072A52',
-                  border: '1px solid #1E4976',
-                  color: '#ffffff',
-                  padding: '7px 14px',
-                  borderRadius: '7px',
-                  cursor: 'pointer',
+                  backgroundColor: '#ffffff',
+                  padding: '6px',
+                  borderRadius: '6px',
+                  width: '74px',
+                  height: '74px',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '10px',
-                  maxWidth: '160px',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
                 }}
+                title="Scan to get the Everest Pasal App"
               >
-                <span style={{ fontSize: '16px' }}>▶</span>
-                <div style={{ textAlign: 'left', lineHeight: 1.15 }}>
-                  <div style={{ fontSize: '9px', color: '#94A3B8', textTransform: 'uppercase' }}>GET IT ON</div>
-                  <div style={{ fontSize: '12px', fontWeight: 700 }}>Google Play</div>
-                </div>
+                <svg width="62" height="62" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="2" y="2" width="10" height="10" stroke="#0F172A" strokeWidth="2.5" />
+                  <rect x="5.5" y="5.5" width="3" height="3" fill="#0F172A" />
+                  <rect x="24" y="2" width="10" height="10" stroke="#0F172A" strokeWidth="2.5" />
+                  <rect x="27.5" y="5.5" width="3" height="3" fill="#0F172A" />
+                  <rect x="2" y="24" width="10" height="10" stroke="#0F172A" strokeWidth="2.5" />
+                  <rect x="5.5" y="27.5" width="3" height="3" fill="#0F172A" />
+                  <rect x="15" y="3" width="3" height="3" fill="#0F172A" />
+                  <rect x="15" y="9" width="3" height="6" fill="#0F172A" />
+                  <rect x="3" y="15" width="6" height="3" fill="#0F172A" />
+                  <rect x="12" y="15" width="6" height="3" fill="#0F172A" />
+                  <rect x="21" y="15" width="3" height="6" fill="#0F172A" />
+                  <rect x="27" y="15" width="6" height="3" fill="#0F172A" />
+                  <rect x="15" y="21" width="6" height="3" fill="#0F172A" />
+                  <rect x="24" y="24" width="3" height="3" fill="#0F172A" />
+                  <rect x="30" y="24" width="4" height="4" fill="#0F172A" />
+                  <rect x="15" y="28" width="3" height="6" fill="#0F172A" />
+                  <rect x="21" y="30" width="6" height="4" fill="#0F172A" />
+                  <rect x="30" y="30" width="4" height="4" fill="#0F172A" />
+                </svg>
               </div>
-              {/* App Store Button */}
-              <div
-                style={{
-                  backgroundColor: '#072A52',
-                  border: '1px solid #1E4976',
-                  color: '#ffffff',
-                  padding: '7px 14px',
-                  borderRadius: '7px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  maxWidth: '160px',
-                }}
-              >
-                <span style={{ fontSize: '17px' }}>🍏</span>
-                <div style={{ textAlign: 'left', lineHeight: 1.15 }}>
-                  <div style={{ fontSize: '9px', color: '#94A3B8' }}>Download on the</div>
-                  <div style={{ fontSize: '12px', fontWeight: 700 }}>App Store</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 }}>
+                {/* Google Play Button */}
+                <div
+                  style={{
+                    backgroundColor: '#072A52',
+                    border: '1px solid rgba(255,255,255,0.2)',
+                    color: '#ffffff',
+                    padding: '6px 12px',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    width: '138px',
+                  }}
+                >
+                  <span style={{ fontSize: '14px' }}>▶</span>
+                  <div style={{ textAlign: 'left', lineHeight: 1.15 }}>
+                    <div style={{ fontSize: '8.5px', color: '#CBD5E1', textTransform: 'uppercase' }}>GET IT ON</div>
+                    <div style={{ fontSize: '11.5px', fontWeight: 700 }}>Google Play</div>
+                  </div>
+                </div>
+                {/* App Store Button */}
+                <div
+                  style={{
+                    backgroundColor: '#072A52',
+                    border: '1px solid rgba(255,255,255,0.2)',
+                    color: '#ffffff',
+                    padding: '6px 12px',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    width: '138px',
+                  }}
+                >
+                  <span style={{ fontSize: '14px' }}></span>
+                  <div style={{ textAlign: 'left', lineHeight: 1.15 }}>
+                    <div style={{ fontSize: '8.5px', color: '#CBD5E1' }}>Download on the</div>
+                    <div style={{ fontSize: '11.5px', fontWeight: 700 }}>App Store</div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -855,7 +899,7 @@ export const CustomerLayout: React.FC<CustomerLayoutProps> = ({ children }) => {
         {/* Sub-Footer Bottom Bar */}
         <div
           style={{
-            backgroundColor: '#062344',
+            backgroundColor: '#083A7A',
             margin: '0 -24px',
             padding: '18px 24px',
           }}

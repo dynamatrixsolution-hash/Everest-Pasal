@@ -28,6 +28,11 @@ interface NavGroup {
 export const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
   const { user, logout } = useAuth();
   const { path, navigate } = useRouter();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [path]);
   const [storeData, setStoreData] = useState<any>({
     name: user?.fullName ? `${user.fullName.split(' ')[0]}'s Store` : 'Vendor Store',
     isLive: true,
@@ -316,9 +321,17 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
   const isDashboardActive = path === '/vendor' || path === '/vendor/dashboard';
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', backgroundColor: '#F8F9FA', fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }}>
+    <div className="ep-vendor-shell" style={{ display: 'flex', minHeight: '100vh', backgroundColor: '#F8F9FA', fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }}>
+      {mobileMenuOpen && (
+        <div
+          className="ep-sidebar-backdrop"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
       {/* Light Clean Vendor Sidebar - Fixed on Left */}
       <aside
+        className="ep-vendor-sidebar"
+        data-open={mobileMenuOpen ? 'true' : 'false'}
         style={{
           width: '230px',
           minWidth: '230px',
@@ -537,9 +550,10 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
       </aside>
 
       {/* Main Content Area */}
-      <div style={{ flex: 1, marginLeft: '230px', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+      <div className="ep-vendor-main-wrap" style={{ flex: 1, marginLeft: '230px', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         {/* Top Header matching exact screenshot */}
         <header
+          className="ep-vendor-header"
           style={{
             backgroundColor: '#FFFFFF',
             padding: '16px 28px 14px 28px',
@@ -547,20 +561,36 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
+            gap: '12px',
+            flexWrap: 'wrap',
           }}
         >
-          <div>
-            <h1 style={{ fontSize: '20px', fontWeight: 800, color: '#E11D48', margin: 0, letterSpacing: '-0.2px' }}>
-              {greeting}, {firstName}
-            </h1>
-            <p style={{ fontSize: '11.5px', color: '#64748B', margin: '3px 0 0 0' }}>
-              Review {storeData.productsListed} listed products / Check {storeData.pendingOrders} pending orders
-            </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <button
+              type="button"
+              className="ep-mobile-menu-btn"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="Toggle navigation"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
+            <div>
+              <h1 style={{ fontSize: '20px', fontWeight: 800, color: '#E11D48', margin: 0, letterSpacing: '-0.2px' }}>
+                {greeting}, {firstName}
+              </h1>
+              <p style={{ fontSize: '11.5px', color: '#64748B', margin: '3px 0 0 0' }}>
+                Review {storeData.productsListed} listed products / Check {storeData.pendingOrders} pending orders
+              </p>
+            </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <div className="ep-vendor-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
             {/* Search Input */}
-            <div style={{ position: 'relative' }}>
+            <div className="ep-header-search" style={{ position: 'relative' }}>
               <input
                 type="text"
                 placeholder="Search anything..."
@@ -670,7 +700,15 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
                   fontWeight: 700,
                 }}
               >
-                {storeInitials}
+                {user?.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt={userName}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                ) : (
+                  storeInitials
+                )}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'left', minWidth: '80px' }}>
                 <span style={{ fontSize: '12px', fontWeight: 700, color: '#0F172A', lineHeight: '1.2' }}>
@@ -688,7 +726,7 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
         </header>
 
         {/* Dynamic Page Content */}
-        <main style={{ flex: 1, padding: '20px 28px 36px 28px', overflowY: 'auto' }}>
+        <main className="ep-vendor-main" style={{ flex: 1, padding: '20px 28px 36px 28px', overflowY: 'auto', minWidth: 0 }}>
           {children}
         </main>
       </div>
