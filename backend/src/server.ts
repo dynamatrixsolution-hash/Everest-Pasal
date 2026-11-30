@@ -48,6 +48,10 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 4000;
 
+// Trust 1 reverse-proxy hop (Render / Vercel / Nginx) so X-Forwarded-For & express-rate-limit work securely
+const trustProxyHops = process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) : 1;
+app.set('trust proxy', Number.isFinite(trustProxyHops) ? trustProxyHops : 1);
+
 const cloudinaryStatus = configureCloudinary();
 if (!cloudinaryStatus.configured) {
   console.warn(
