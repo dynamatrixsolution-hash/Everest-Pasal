@@ -21,10 +21,8 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
 
   // Current Step: 'cart' (Image 2) | 'checkout' (Image 1) | 'confirmation' (Image 3)
   const [step, setStep] = useState<'cart' | 'checkout' | 'confirmation'>('cart');
-  const [selectedItemIds, setSelectedItemIds] = useState<Record<string, boolean>>({
-    'item-1': true,
-    'item-2': false,
-  });
+  // Track unchecked items (all real cart items selected by default)
+  const [selectedItemIds, setSelectedItemIds] = useState<Record<string, boolean>>({});
 
   // Promo Code State
   const [promoCode, setPromoCode] = useState<string>('');
@@ -61,12 +59,12 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
         }))
       : [];
 
-  // Count selected items
-  const selectedCount = Object.keys(selectedItemIds).filter((id) => selectedItemIds[id]).length || 1;
-
-  // Pricing Calculations (matching mockup values)
-  const subtotal = displayItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-  const shippingFee = 100;
+  // Selected items & pricing calculations
+  const selectedItems = displayItems.filter((item) => selectedItemIds[item.id] ?? true);
+  const selectedCount = selectedItems.length;
+  const selectedTotalQty = selectedItems.reduce((sum, item) => sum + item.quantity, 0);
+  const subtotal = selectedItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+  const shippingFee = selectedItems.length > 0 ? 100 : 0;
   const finalTotal = Math.max(0, subtotal + shippingFee - discountAmount);
 
   const handleApplyPromo = () => {
@@ -82,7 +80,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   };
 
   const handleToggleSelect = (id: string) => {
-    setSelectedItemIds((prev) => ({ ...prev, [id]: !prev[id] }));
+    setSelectedItemIds((prev) => ({ ...prev, [id]: !(prev[id] ?? true) }));
   };
 
   const handleProceedToCheckout = () => {
@@ -351,7 +349,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
               </h1>
               <p style={{ fontSize: '13px', color: '#64748B', margin: 0 }}>
                 {step === 'cart'
-                  ? `${selectedCount} item selected • Review your order before checkout`
+                  ? `${selectedCount} ${selectedCount === 1 ? 'item' : 'items'} selected • Review your order before checkout`
                   : 'Review your items and complete your purchase'}
               </p>
             </div>
@@ -471,34 +469,79 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
               {/* ============================================================ */}
               {step === 'cart' ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                  {displayItems.map((item) => (
+                  {displayItems.length === 0 ? (
+                    <div
+                      style={{
+                        backgroundColor: '#FFFFFF',
+                        border: '1px solid #EAE5DD',
+                        borderRadius: '12px',
+                        padding: '44px 24px',
+                        textAlign: 'center',
+                        boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+                      }}
+                    >
+                      <div style={{ fontSize: '16px', fontWeight: 700, color: '#111827', marginBottom: '6px' }}>
+                        Your cart is currently empty
+                      </div>
+                      <p style={{ fontSize: '13px', color: '#64748B', margin: '0 0 18px 0' }}>
+                        Add items from our storefront or recommendations below to get started.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => navigate('/products')}
+                        style={{
+                          backgroundColor: '#0B4EA2',
+                          color: '#FFFFFF',
+                          border: 'none',
+                          borderRadius: '8px',
+                          padding: '10px 22px',
+                          fontSize: '13px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Browse Products →
+                      </button>
+                    </div>
+                  ) : displayItems.map((item) => {
+                    const isChecked = selectedItemIds[item.id] ?? true;
+                    return (
                     <div
                       key={item.id}
                       style={{
                         backgroundColor: '#FFFFFF',
-                        border: '1px solid #E2E8F0',
+                        border: '1px solid #EAE5DD',
                         borderRadius: '12px',
-                        padding: '18px',
+                        padding: '18px 20px',
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '14px',
+                        gap: '16px',
                         boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
                       }}
                     >
-                      {/* Selection Checkbox (Circle) */}
-                      <input
-                        type="checkbox"
-                        checked={!!selectedItemIds[item.id]}
-                        onChange={() => handleToggleSelect(item.id)}
+                      {/* Circular Selection Checkbox */}
+                      <button
+                        type="button"
+                        aria-label={`Select ${item.title}`}
+                        onClick={() => handleToggleSelect(item.id)}
                         style={{
                           width: '18px',
                           height: '18px',
-                          accentColor: '#0E5AA7',
+                          borderRadius: '50%',
+                          border: isChecked ? '1.5px solid #0B4EA2' : '1.5px solid #CBD5E1',
+                          backgroundColor: isChecked ? '#0B4EA2' : '#FFFFFF',
+                          color: '#FFFFFF',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: '10px',
                           cursor: 'pointer',
                           flexShrink: 0,
-                          borderRadius: '50%',
+                          padding: 0,
                         }}
-                      />
+                      >
+                        {isChecked ? '✓' : ''}
+                      </button>
 
                       {/* Product Thumbnail with optional discount badge */}
                       <div
@@ -527,13 +570,13 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                           <span
                             style={{
                               position: 'absolute',
-                              top: '4px',
-                              left: '4px',
+                              top: '5px',
+                              left: '5px',
                               backgroundColor: '#0E5AA7',
                               color: '#FFFFFF',
                               fontSize: '9px',
                               fontWeight: 700,
-                              padding: '2px 5px',
+                              padding: '2px 6px',
                               borderRadius: '4px',
                             }}
                           >
@@ -546,7 +589,8 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <h3
                           style={{
-                            fontSize: '15px',
+                            fontFamily: 'var(--font-secondary)',
+                            fontSize: '16px',
                             fontWeight: 700,
                             color: '#111827',
                             margin: '0 0 2px 0',
@@ -556,20 +600,20 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                         </h3>
                         <div
                           style={{
-                            fontSize: '11px',
+                            fontSize: '11.5px',
                             fontWeight: 700,
                             color: '#111827',
-                            marginBottom: '3px',
+                            marginBottom: '4px',
                           }}
                         >
                           {item.tag}
                         </div>
                         <p
                           style={{
-                            fontSize: '11px',
+                            fontSize: '11.5px',
                             color: '#64748B',
                             lineHeight: 1.4,
-                            margin: '0 0 10px 0',
+                            margin: '0 0 12px 0',
                             maxWidth: '380px',
                           }}
                         >
@@ -577,15 +621,11 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                         </p>
 
                         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                          {/* Quantity Stepper */}
+                          {/* Quantity Stepper matching Mockup */}
                           <div
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
-                              borderRadius: '6px',
-                              border: '1px solid #CBD5E1',
-                              backgroundColor: '#FFFFFF',
-                              padding: '2px 6px',
                               gap: '8px',
                             }}
                           >
@@ -593,23 +633,30 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                               type="button"
                               onClick={() => updateQuantity(item.id, Math.max(1, item.quantity - 1))}
                               style={{
-                                background: 'none',
-                                border: 'none',
+                                width: '24px',
+                                height: '24px',
+                                borderRadius: '4px',
+                                border: '1px solid #E2E8F0',
+                                backgroundColor: '#F8FAFC',
                                 cursor: 'pointer',
                                 fontWeight: 700,
                                 color: '#475569',
                                 fontSize: '12px',
-                                padding: '0 2px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                padding: 0,
                               }}
                             >
                               −
                             </button>
                             <span
                               style={{
-                                fontSize: '11.5px',
-                                fontWeight: 600,
-                                minWidth: '14px',
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                minWidth: '16px',
                                 textAlign: 'center',
+                                color: '#111827',
                               }}
                             >
                               {item.quantity}
@@ -618,13 +665,19 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                               type="button"
                               onClick={() => updateQuantity(item.id, item.quantity + 1)}
                               style={{
-                                background: 'none',
-                                border: 'none',
+                                width: '24px',
+                                height: '24px',
+                                borderRadius: '4px',
+                                border: '1px solid #E2E8F0',
+                                backgroundColor: '#F8FAFC',
                                 cursor: 'pointer',
                                 fontWeight: 700,
                                 color: '#475569',
                                 fontSize: '12px',
-                                padding: '0 2px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                padding: 0,
                               }}
                             >
                               +
@@ -646,7 +699,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                               style={{
                                 backgroundColor: '#FFFFFF',
                                 border: '1px solid #CBD5E1',
-                                padding: '2px 8px',
+                                padding: '2px 10px',
                                 borderRadius: '4px',
                                 fontWeight: 600,
                                 color: '#111827',
@@ -659,31 +712,31 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                         </div>
                       </div>
 
-                      {/* Right Side: Pricing & Trash Button */}
+                      {/* Right Side: Price Stack + Red Trash Button to the right */}
                       <div
                         style={{
-                          textAlign: 'right',
                           display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'flex-end',
-                          gap: '2px',
+                          alignItems: 'center',
+                          gap: '14px',
                           flexShrink: 0,
                         }}
                       >
-                        <div style={{ fontSize: '10.5px', color: '#64748B' }}>Unit price</div>
-                        <div style={{ fontSize: '17px', fontWeight: 700, color: '#111827' }}>
-                          Rs {item.unitPrice.toLocaleString()}
-                        </div>
-                        {item.comparePrice > item.unitPrice && (
-                          <del style={{ fontSize: '11px', color: '#E12B38' }}>
-                            Rs {item.comparePrice.toLocaleString()}
-                          </del>
-                        )}
-                        <div style={{ fontSize: '11px', color: '#64748B', fontWeight: 500 }}>
-                          Rs {(item.unitPrice * item.quantity).toLocaleString()}
+                        <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                          <div style={{ fontSize: '10.5px', color: '#64748B' }}>Unit price</div>
+                          <div style={{ fontSize: '17px', fontWeight: 700, color: '#111827' }}>
+                            Rs {item.unitPrice.toLocaleString()}
+                          </div>
+                          {item.comparePrice > item.unitPrice && (
+                            <del style={{ fontSize: '11px', color: '#E12B38' }}>
+                              Rs {item.comparePrice.toLocaleString()}
+                            </del>
+                          )}
+                          <div style={{ fontSize: '11px', color: '#64748B', fontWeight: 500 }}>
+                            Rs {(item.unitPrice * item.quantity).toLocaleString()}
+                          </div>
                         </div>
 
-                        {/* Red Trash Icon Button (Matches Image 2) */}
+                        {/* Red Trash Icon Button */}
                         <button
                           type="button"
                           onClick={() => removeItem(item.id)}
@@ -692,20 +745,19 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                             background: '#FFFFFF',
                             border: '1px solid #FECACA',
                             color: '#E12B38',
-                            borderRadius: '4px',
-                            width: '24px',
-                            height: '24px',
+                            borderRadius: '6px',
+                            width: '28px',
+                            height: '28px',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
                             cursor: 'pointer',
-                            marginTop: '6px',
                             padding: 0,
                           }}
                         >
                           <svg
-                            width="13"
-                            height="13"
+                            width="14"
+                            height="14"
                             viewBox="0 0 24 24"
                             fill="none"
                             stroke="#E12B38"
@@ -719,7 +771,8 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                         </button>
                       </div>
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               ) : (
                 /* ============================================================ */
@@ -1210,9 +1263,9 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                 </p>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                  {/* Subtotal (2 items) */}
+                  {/* Subtotal */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
-                    <span style={{ color: '#111827' }}>Subtotal ({displayItems.length} items)</span>
+                    <span style={{ color: '#111827' }}>Subtotal ({selectedTotalQty} {selectedTotalQty === 1 ? 'item' : 'items'})</span>
                     <span style={{ color: '#111827', fontWeight: 600 }}>
                       Rs {subtotal.toLocaleString()}
                     </span>
@@ -1281,8 +1334,9 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      paddingTop: '10px',
-                      marginTop: '4px',
+                      paddingTop: '14px',
+                      marginTop: '6px',
+                      borderTop: '1px solid #F1ECE4',
                     }}
                   >
                     <span style={{ fontSize: '15px', fontWeight: 700, color: '#111827' }}>Total</span>
@@ -1323,23 +1377,28 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                   {step === 'cart' ? (
                     <button
                       type="button"
+                      disabled={selectedCount === 0}
                       onClick={handleProceedToCheckout}
                       style={{
                         width: '100%',
-                        backgroundColor: '#E12B38',
+                        backgroundColor: selectedCount === 0 ? '#FDA4AF' : '#E12B38',
                         color: '#FFFFFF',
                         border: 'none',
                         padding: '12px 0',
                         borderRadius: '6px',
                         fontSize: '13.5px',
                         fontWeight: 600,
-                        cursor: 'pointer',
+                        cursor: selectedCount === 0 ? 'not-allowed' : 'pointer',
                         textAlign: 'center',
                         marginTop: '10px',
                         transition: 'background-color 0.15s ease',
                       }}
-                      onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#C81E2B')}
-                      onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#E12B38')}
+                      onMouseEnter={(e) => {
+                        if (selectedCount > 0) e.currentTarget.style.backgroundColor = '#C81E2B';
+                      }}
+                      onMouseLeave={(e) => {
+                        if (selectedCount > 0) e.currentTarget.style.backgroundColor = '#E12B38';
+                      }}
                     >
                       Procceed Order →
                     </button>
@@ -1562,17 +1621,31 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                           {rec.name}
                         </h4>
 
-                        {/* Star Rating */}
+                        {/* Outline Star Rating matching Mockup */}
                         <div
                           style={{
                             display: 'flex',
                             alignItems: 'center',
-                            gap: '4px',
+                            gap: '3px',
                             marginBottom: '10px',
                           }}
                         >
-                          <span style={{ color: '#F59E0B', fontSize: '10px' }}>★★★★★</span>
-                          <span style={{ fontSize: '10.5px', color: '#64748B' }}>
+                          {[1, 2, 3, 4, 5].map((starIdx) => (
+                            <svg
+                              key={starIdx}
+                              width="12"
+                              height="12"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke={starIdx <= Math.floor(rec.rating || 4.5) ? '#EA580C' : '#CBD5E1'}
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                            </svg>
+                          ))}
+                          <span style={{ fontSize: '10.5px', color: '#64748B', marginLeft: '2px' }}>
                             ({rec.rating})
                           </span>
                         </div>
