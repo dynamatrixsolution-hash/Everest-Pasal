@@ -4,70 +4,62 @@
 // ==============================================================================
 
 import { CartRepository } from '../../repositories/cart.repository.js';
+import { CustomerRepository } from '../../repositories/customer.repository.js';
 import { query } from '../../db.js';
 
 export class CartService {
   private cartRepo: CartRepository;
+  private customerRepo: CustomerRepository;
+  private companyCode: string;
 
-  constructor(cartRepo?: CartRepository) {
-    this.cartRepo = cartRepo || new CartRepository('EP_NEPAL');
+  constructor(cartRepo?: CartRepository, companyCode: string = 'EP_NEPAL') {
+    this.companyCode = companyCode;
+    this.cartRepo = cartRepo || new CartRepository(companyCode);
+    this.customerRepo = new CustomerRepository(companyCode);
   }
 
   private async getOrCreateCustomerId(userId: string): Promise<string> {
-    const custRows = await query<any>(
-      `SELECT id FROM ep_customer.tb_ep_customer_profile_customer_master 
-       WHERE company_code = 'EP_NEPAL' AND user_id = $1::uuid AND active = true LIMIT 1;`,
-      [userId]
-    );
-
-    if (custRows[0]) {
-      return custRows[0].id;
+    const profile = await this.customerRepo.ensureProfileByUserId(userId);
+    if (!profile?.id) {
+      throw new Error('Customer account not found.');
     }
-
-    // Lookup user display name
-    const uRows = await query<any>(
-      `SELECT display_name FROM ep_identity.tb_ep_identity_user_user_master WHERE id = $1::uuid LIMIT 1;`,
-      [userId]
-    );
-    const displayName = uRows[0]?.display_name || 'Customer';
-
-    // Auto-create customer profile
-    const customerCode = `CUST_${Date.now().toString().slice(-8)}`;
-    const newCust = await query<any>(
-      `INSERT INTO ep_customer.tb_ep_customer_profile_customer_master (
-        id, company_code, customer_code, user_id, first_name, active, publish
-      ) VALUES (
-        gen_random_uuid(), 'EP_NEPAL', $1, $2::uuid, $3, true, false
-      ) RETURNING id;`,
-      [customerCode, userId, displayName]
-    );
-
-    return newCust[0].id;
+    return profile.id;
   }
 
   public async getOrCreateActiveBasket(accountId: string): Promise<any> {
     const customerId = await this.getOrCreateCustomerId(accountId);
     const cart = await this.cartRepo.getOrCreateCart(customerId);
-    
-    // Map items to standard format expected by frontend
+
+    // Map items to standard format expected by frontend & PROJECT.md §2
     const mappedItems = (cart.items || []).map((item: any) => ({
       id: item.id,
       offerId: item.listing_variant_id,
+      productId: item.product_id,
+      categoryId: item.category_id || null,
+      merchantId: item.merchant_id,
+      merchantName: item.merchant_name || item.store_name || 'Everest Direct',
       quantity: Number(item.quantity) || 1,
       unitPrice: Number(item.price) || 0,
       totalPrice: (Number(item.price) || 0) * (Number(item.quantity) || 1),
       productName: item.product_name || 'Everest Item',
       sku: item.seller_sku,
       imageUrl: item.image_url || '/images/cat_smartwatch.jpg',
+      stockAvailable: Number(item.stock_available ?? 50),
       offer: {
         id: item.listing_variant_id,
         title: item.product_name || 'Everest Item',
         price: Number(item.price) || 0,
         sku: item.seller_sku,
         product: {
-          id: item.listing_variant_id,
+          id: item.product_id,
           name: item.product_name || 'Everest Item',
+          categoryId: item.category_id || null,
           media: item.image_url ? [{ url: item.image_url }] : [],
+        },
+        organization: {
+          id: item.merchant_id,
+          legalName: item.legal_name || item.merchant_name || 'Everest Direct',
+          tradeName: item.store_name || item.merchant_name || 'Everest Direct',
         },
       },
     }));
@@ -170,12 +162,22 @@ export class CartService {
   }
 
   public async updateItemQuantity(accountId: string, itemId: string, quantity: number): Promise<any> {
-    await this.cartRepo.updateItemQuantity(itemId, quantity);
+    const customerId = await this.getOrCreateCustomerId(accountId);
+    const cart = await this.cartRepo.getOrCreateCart(customerId);
+    const updated = await this.cartRepo.updateItemQuantity(itemId, quantity, cart.id);
+    if (!updated) {
+      throw new Error('Cart item not found.');
+    }
     return this.getOrCreateActiveBasket(accountId);
   }
 
   public async removeItem(accountId: string, itemId: string): Promise<any> {
-    await this.cartRepo.removeItem(itemId);
+    const customerId = await this.getOrCreateCustomerId(accountId);
+    const cart = await this.cartRepo.getOrCreateCart(customerId);
+    const removed = await this.cartRepo.removeItem(itemId, cart.id);
+    if (!removed) {
+      throw new Error('Cart item not found.');
+    }
     return this.getOrCreateActiveBasket(accountId);
   }
 

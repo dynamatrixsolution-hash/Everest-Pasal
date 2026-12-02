@@ -19,14 +19,15 @@ export class SupportRepository {
     orderId?: string;
     initialMessage: string;
     requesterType?: string;
+    attachments?: Array<{ fileName: string; fileUrl: string; mimeType?: string; publicId?: string }>;
   }): Promise<any> {
     const ticketNo = `TCK_${Date.now().toString().slice(-8)}`;
     const rows = await query(
       `INSERT INTO ep_support.tb_ep_support_ticket_ticket_master (
         id, company_code, ticket_no, requester_user_id, requester_type, subject,
-        priority, status, reference_type, reference_id, active, publish
+        category_code, priority, status, reference_type, reference_id, active, publish
       ) VALUES (
-        gen_random_uuid(), $1, $2, $3::uuid, $4, $5, $6, 'OPEN', $7, $8::uuid, true, false
+        gen_random_uuid(), $1, $2, $3::uuid, $4, $5, $6, $7, 'OPEN', $8, $9::uuid, true, false
       ) RETURNING *;`,
       [
         this.companyCode,
@@ -34,6 +35,7 @@ export class SupportRepository {
         data.userId,
         data.requesterType || 'CUSTOMER',
         data.subject,
+        data.ticketType || 'ORDER_INQUIRY',
         data.priority || 'MEDIUM',
         data.orderId ? 'ORDER' : null,
         data.orderId || null,
@@ -43,19 +45,53 @@ export class SupportRepository {
     const ticket = rows[0];
 
     // Add initial message
-    await execute(
+    const msgRows = await query<{ id: string }>(
       `INSERT INTO ep_support.tb_ep_support_ticket_ticket_message_detail (
         id, company_code, ticket_id, sender_user_id, message_text, visibility, active, publish
       ) VALUES (
         gen_random_uuid(), $1, $2::uuid, $3::uuid, $4, 'PUBLIC', true, false
-      );`,
+      ) RETURNING id;`,
       [this.companyCode, ticket.id, data.userId, data.initialMessage]
     );
 
-    return ticket;
+    const messageId = msgRows[0]?.id || null;
+    const savedAttachments: any[] = [];
+    if (Array.isArray(data.attachments) && data.attachments.length > 0) {
+      for (const att of data.attachments.slice(0, 10)) {
+        if (!att?.fileUrl || !att?.fileName) continue;
+        const attRows = await query(
+          `INSERT INTO ep_support.tb_ep_support_ticket_ticket_attachment_detail (
+            id, company_code, ticket_id, message_id, file_name, file_url, mime_type, active, publish, created_by
+          ) VALUES (
+            gen_random_uuid(), $1, $2::uuid, $3::uuid, $4, $5, $6, true, false, $7::uuid
+          ) RETURNING *;`,
+          [
+            this.companyCode,
+            ticket.id,
+            messageId,
+            String(att.fileName).slice(0, 220),
+            String(att.fileUrl),
+            att.mimeType ? String(att.mimeType).slice(0, 100) : 'image/png',
+            data.userId,
+          ]
+        );
+        if (attRows[0]) savedAttachments.push(attRows[0]);
+      }
+    }
+
+    return {
+      ...ticket,
+      attachments: savedAttachments,
+    };
   }
 
-  async addMessage(ticketId: string, senderUserId: string, messageText: string, isInternal: boolean = false): Promise<any> {
+  async addMessage(
+    ticketId: string,
+    senderUserId: string,
+    messageText: string,
+    isInternal: boolean = false,
+    attachments?: Array<{ fileName: string; fileUrl: string; mimeType?: string }>
+  ): Promise<any> {
     const rows = await query(
       `INSERT INTO ep_support.tb_ep_support_ticket_ticket_message_detail (
         id, company_code, ticket_id, sender_user_id, message_text, visibility, active, publish
@@ -65,14 +101,42 @@ export class SupportRepository {
       [this.companyCode, ticketId, senderUserId, messageText, isInternal ? 'INTERNAL' : 'PUBLIC']
     );
 
+    const message = rows[0];
+    const savedAttachments: any[] = [];
+    if (Array.isArray(attachments) && attachments.length > 0) {
+      for (const att of attachments.slice(0, 10)) {
+        if (!att?.fileUrl || !att?.fileName) continue;
+        const attRows = await query(
+          `INSERT INTO ep_support.tb_ep_support_ticket_ticket_attachment_detail (
+            id, company_code, ticket_id, message_id, file_name, file_url, mime_type, active, publish, created_by
+          ) VALUES (
+            gen_random_uuid(), $1, $2::uuid, $3::uuid, $4, $5, $6, true, false, $7::uuid
+          ) RETURNING *;`,
+          [
+            this.companyCode,
+            ticketId,
+            message.id,
+            String(att.fileName).slice(0, 220),
+            String(att.fileUrl),
+            att.mimeType ? String(att.mimeType).slice(0, 100) : 'image/png',
+            senderUserId,
+          ]
+        );
+        if (attRows[0]) savedAttachments.push(attRows[0]);
+      }
+    }
+
     await execute(
-      `UPDATE ep_support.tb_ep_support_ticket_ticket_master 
-       SET updated_at = clock_timestamp() 
+      `UPDATE ep_support.tb_ep_support_ticket_ticket_master
+       SET updated_at = clock_timestamp()
        WHERE id = $1::uuid;`,
       [ticketId]
     );
 
-    return rows[0];
+    return {
+      ...message,
+      attachments: savedAttachments,
+    };
   }
 
   async getTickets(params: { userId?: string; status?: string; page?: number; pageSize?: number } = {}): Promise<{ data: any[]; total: number }> {
@@ -139,9 +203,18 @@ export class SupportRepository {
       [this.companyCode, ticketId]
     );
 
+    const attachments = await query(
+      `SELECT id, ticket_id, message_id, file_name, file_url, mime_type, created_at
+       FROM ep_support.tb_ep_support_ticket_ticket_attachment_detail
+       WHERE company_code = $1 AND ticket_id = $2::uuid AND active = true
+       ORDER BY created_at ASC;`,
+      [this.companyCode, ticketId]
+    );
+
     return {
       ...rows[0],
       messages,
+      attachments,
     };
   }
 

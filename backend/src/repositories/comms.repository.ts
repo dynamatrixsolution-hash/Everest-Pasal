@@ -71,11 +71,16 @@ export class CommsRepository {
 
   async getUserNotifications(userId: string): Promise<any[]> {
     return await query(
-      `SELECT n.id, n.notification_type, n.title, n.body, n.created_at, r.status as delivery_status
+      `SELECT n.id, n.notification_type, n.reference_type, n.reference_id, n.title, n.body, n.created_at,
+              r.status as delivery_status,
+              (UPPER(COALESCE(r.status, '')) = 'READ') as is_read
        FROM ep_comms.tb_ep_comms_notify_notification_master n
        JOIN ep_comms.tb_ep_comms_notify_notification_recipient_detail r ON r.notification_id = n.id
-       WHERE n.company_code = $1 AND r.user_id = $2::uuid AND n.active = true 
-       ORDER BY n.created_at DESC 
+       WHERE n.company_code = $1
+         AND r.user_id = $2::uuid
+         AND n.active = true
+         AND r.active = true
+       ORDER BY n.created_at DESC
        LIMIT 50;`,
       [this.companyCode, userId]
     );
@@ -83,19 +88,32 @@ export class CommsRepository {
 
   async markNotificationRead(notificationId: string, userId: string): Promise<void> {
     await execute(
-      `UPDATE ep_comms.tb_ep_comms_notify_notification_recipient_detail 
-       SET status = 'READ', updated_at = clock_timestamp() 
-       WHERE company_code = $1 AND notification_id = $2::uuid AND user_id = $3::uuid;`,
+      `UPDATE ep_comms.tb_ep_comms_notify_notification_recipient_detail
+       SET status = 'READ', updated_at = clock_timestamp(), updated_by = $3::uuid
+       WHERE company_code = $1 AND notification_id = $2::uuid AND user_id = $3::uuid AND active = true;`,
       [this.companyCode, notificationId, userId]
     );
   }
 
   async markAllNotificationsRead(userId: string): Promise<void> {
     await execute(
-      `UPDATE ep_comms.tb_ep_comms_notify_notification_recipient_detail 
-       SET status = 'READ', updated_at = clock_timestamp() 
-       WHERE company_code = $1 AND user_id = $2::uuid AND status != 'READ';`,
+      `UPDATE ep_comms.tb_ep_comms_notify_notification_recipient_detail
+       SET status = 'READ', updated_at = clock_timestamp(), updated_by = $2::uuid
+       WHERE company_code = $1 AND user_id = $2::uuid AND active = true AND status != 'READ';`,
       [this.companyCode, userId]
+    );
+  }
+
+  async dismissNotification(notificationId: string, userId: string): Promise<void> {
+    await execute(
+      `UPDATE ep_comms.tb_ep_comms_notify_notification_recipient_detail
+       SET active = false,
+           publish = false,
+           deactivated_at = clock_timestamp(),
+           deactivated_by = $3::uuid,
+           deactivation_reason = 'USER_DISMISSED'
+       WHERE company_code = $1 AND notification_id = $2::uuid AND user_id = $3::uuid AND active = true;`,
+      [this.companyCode, notificationId, userId]
     );
   }
 }

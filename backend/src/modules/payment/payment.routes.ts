@@ -5,6 +5,10 @@ import {
   recordPaymentTransactionHandler,
   paymentWebhookHandler,
   createRefundHandler,
+  getMyPaymentHistoryHandler,
+  getMyPaymentReceiptHandler,
+  getCardTokenizationStatusHandler,
+  saveCardMethodHandler,
 } from './payment.controller.js';
 import { authenticate } from '../../middleware/auth.middleware.js';
 import { requireRoles } from '../../middleware/rbac.middleware.js';
@@ -17,6 +21,12 @@ const router = Router();
 router.get('/providers', getPaymentProvidersHandler);
 router.post('/webhooks/:providerCode', paymentWebhookHandler);
 router.post('/webhooks', paymentWebhookHandler);
+
+// Protected customer payment history & receipts
+router.get('/my-history', authenticate, getMyPaymentHistoryHandler);
+router.get('/card-tokenization-status', authenticate, getCardTokenizationStatusHandler);
+router.post('/cards', authenticate, saveCardMethodHandler);
+router.get('/:id/receipt', authenticate, getMyPaymentReceiptHandler);
 
 // Protected routes
 router.post(

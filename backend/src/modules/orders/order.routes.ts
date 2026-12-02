@@ -11,6 +11,7 @@ import {
   checkoutHandler,
   getCustomerOrdersHandler,
   getOrderByIdHandler,
+  getOrderReceiptHandler,
   getVendorFulfillmentUnitsHandler,
   updateVendorFulfillmentStatusHandler,
   getAdminOrdersHandler,
@@ -35,6 +36,7 @@ router.patch('/vendor/fulfillment-units/:unitId/status', requireRoles('VENDOR', 
 router.get('/admin/all', requireRoles('ADMIN', 'SUPER_ADMIN', 'PLATFORM_ADMIN', 'FINANCE_ADMIN', 'SUPPORT_AGENT'), getAdminOrdersHandler);
 
 // Single Order Details & Actions
+router.get('/:id/receipt', getOrderReceiptHandler);
 router.get('/:id', getOrderByIdHandler);
 router.post('/:id/cancel', cancelOrderHandler);
 

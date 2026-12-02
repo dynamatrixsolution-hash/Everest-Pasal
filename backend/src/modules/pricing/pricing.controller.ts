@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import { PricingRepository } from '../../repositories/pricing.repository.js';
 import { VendorRepository } from '../../repositories/vendor.repository.js';
+import { validateAndComputeOrderPromo, PromoEligibleItem } from '../orders/order-promo.helper.js';
+import { OrderDomainError } from '../orders/order.errors.js';
 import { sendSuccess, sendError } from '../../types/context.js';
 
 export async function getPriceListsHandler(req: Request, res: Response): Promise<void> {
@@ -16,7 +18,7 @@ export async function getPriceListsHandler(req: Request, res: Response): Promise
 
 export async function validateCouponHandler(req: Request, res: Response): Promise<void> {
   try {
-    const { code, subtotal = 0 } = req.body;
+    const { code, subtotal = 0, shippingFee = 100, items } = req.body || {};
     if (!code || !String(code).trim()) {
       sendError(res, 'INVALID_INPUT', 'Coupon code is required', 400);
       return;
@@ -24,6 +26,64 @@ export async function validateCouponHandler(req: Request, res: Response): Promis
     const normalizedCode = String(code).trim().toUpperCase();
     const orderSubtotal = Math.max(0, Number(subtotal) || 0);
     const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+
+    // When cart items with vendor context are provided, enforce strict vendor-level isolation
+    if (Array.isArray(items) && items.length > 0) {
+      const promoItems: PromoEligibleItem[] = items.map((it: any, idx: number) => ({
+        key: String(it.key || it.id || it.listingVariantId || `item-${idx}`),
+        listingVariantId: String(it.listingVariantId || it.offerId || ''),
+        productId: String(it.productId || ''),
+        categoryId: it.categoryId ? String(it.categoryId) : null,
+        merchantId: String(it.merchantId || 'EVEREST_DIRECT'),
+        merchantName: it.merchantName ? String(it.merchantName) : undefined,
+        quantity: Math.max(1, Number(it.quantity) || 1),
+        unitPrice: Math.max(0, Number(it.unitPrice) || 0),
+      }));
+
+      const customerId = String((req as any).user?.id || '00000000-0000-0000-0000-000000000000');
+      const applied = await validateAndComputeOrderPromo({
+        companyCode,
+        couponCode: normalizedCode,
+        customerId,
+        items: promoItems,
+        shippingAmount: Math.max(0, Number(shippingFee) || 0),
+        lockForUpdate: false,
+      });
+
+      const vendorDiscountsObj: Record<string, number> = {};
+      applied.vendorDiscounts.forEach((v, k) => {
+        vendorDiscountsObj[k] = v;
+      });
+      const eligibleItemKeys = Array.from(applied.itemDiscounts.keys());
+
+      sendSuccess(
+        res,
+        {
+          valid: true,
+          couponCode: applied.couponCode,
+          ownerType: applied.ownerType,
+          merchantId: applied.merchantId,
+          merchantName: applied.merchantName,
+          discountType: applied.discountType,
+          discountValue: applied.discountValue,
+          eligibleSubtotal: applied.eligibleSubtotal,
+          productDiscountAmount: applied.productDiscountAmount,
+          shippingDiscountAmount: applied.shippingDiscountAmount,
+          discountAmount: applied.discountAmount,
+          vendorDiscounts: vendorDiscountsObj,
+          eligibleItemKeys,
+          description: applied.merchantName
+            ? `${applied.merchantName} vendor promo`
+            : 'Marketplace promotional coupon',
+        },
+        applied.merchantName
+          ? `Promo code ${applied.couponCode} applied to ${applied.merchantName} items: Rs ${applied.discountAmount.toLocaleString()} discount`
+          : `Promo code applied: Rs ${applied.discountAmount.toLocaleString()} discount`,
+        200
+      );
+      return;
+    }
+
     const repo = new PricingRepository(companyCode);
 
     // 1. Check ep_pricing relational coupon master first
@@ -111,6 +171,10 @@ export async function validateCouponHandler(req: Request, res: Response): Promis
       200
     );
   } catch (error: any) {
+    if (error instanceof OrderDomainError) {
+      sendError(res, error.code, error.message, error.statusCode);
+      return;
+    }
     sendError(res, 'VALIDATE_COUPON_FAILED', error.message, 500);
   }
 }

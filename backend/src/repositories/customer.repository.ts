@@ -374,4 +374,426 @@ export class CustomerRepository {
       [this.companyCode, customerId, limit]
     );
   }
+
+  private formatActivitySummary(row: any): string {
+    const meta =
+      row.metadata_json && typeof row.metadata_json === 'object'
+        ? row.metadata_json
+        : typeof row.metadata_json === 'string'
+        ? (() => {
+            try {
+              return JSON.parse(row.metadata_json);
+            } catch {
+              return {};
+            }
+          })()
+        : {};
+
+    if (typeof meta?.summary === 'string' && meta.summary.trim()) {
+      return meta.summary.trim();
+    }
+    if (typeof meta?.message === 'string' && meta.message.trim()) {
+      return meta.message.trim();
+    }
+
+    const typeLabel = String(row.activityType || 'ACTIVITY')
+      .toLowerCase()
+      .replace(/_/g, ' ');
+    const refLabel = row.referenceType
+      ? ` (${String(row.referenceType).toLowerCase().replace(/_/g, ' ')})`
+      : '';
+    return `${typeLabel.charAt(0).toUpperCase() + typeLabel.slice(1)}${refLabel}`;
+  }
+
+  async recordActivityLog(data: {
+    userId?: string;
+    activityType: string;
+    moduleCode: string;
+    referenceType?: string;
+    referenceId?: string;
+    ipAddress?: string;
+    metadata?: any;
+  }): Promise<void> {
+    await execute(
+      `INSERT INTO ep_audit.tb_ep_audit_activity_activity_log (
+        id, company_code, user_id, activity_type, module_code, reference_type,
+        reference_id, ip_address, metadata_json, activity_at, active, publish
+      ) VALUES (
+        gen_random_uuid(), $1, $2::uuid, $3, $4, $5, $6::uuid, $7::inet, $8::jsonb, clock_timestamp(), true, false
+      );`,
+      [
+        this.companyCode,
+        data.userId || null,
+        data.activityType,
+        data.moduleCode,
+        data.referenceType || null,
+        data.referenceId || null,
+        data.ipAddress || null,
+        data.metadata ? JSON.stringify(data.metadata) : null,
+      ]
+    );
+  }
+
+  async getOverview(userId: string): Promise<{
+    stats: {
+      totalOrders: number;
+      ordersThisMonth: number;
+      completedOrders: number;
+      pendingOrders: number;
+      cancelledOrders: number;
+      totalSpending: number;
+      currency: string;
+      wishlistCount: number;
+      reviewsCount: number;
+      averageRating: number;
+    };
+    recentOrders: Array<{
+      id: string;
+      orderNumber: string;
+      placedAt: string;
+      status: string;
+      paymentStatus: string;
+      grandTotal: number;
+      primaryItemName: string | null;
+      primaryImageUrl: string | null;
+    }>;
+    recentActivities: Array<{
+      id: string;
+      activityType: string;
+      moduleCode: string;
+      referenceType: string | null;
+      referenceId: string | null;
+      activityAt: string;
+      summary: string;
+    }>;
+  } | null> {
+    const profile = await this.ensureProfileByUserId(userId);
+    if (!profile) return null;
+    const customerId = profile.id;
+
+    const [orderStatsRows, refundRows, prefs, reviewRows, recentOrderRows, activityRows] =
+      await Promise.all([
+        query<any>(
+          `SELECT
+             COUNT(*)::int AS total_orders,
+             COUNT(*) FILTER (WHERE placed_at >= date_trunc('month', CURRENT_TIMESTAMP))::int AS orders_this_month,
+             COUNT(*) FILTER (WHERE UPPER(order_status) IN ('DELIVERED', 'COMPLETED'))::int AS completed_orders,
+             COUNT(*) FILTER (WHERE UPPER(order_status) IN ('CANCELLED', 'REFUNDED'))::int AS cancelled_orders,
+             COUNT(*) FILTER (WHERE UPPER(order_status) NOT IN ('DELIVERED', 'COMPLETED', 'CANCELLED', 'REFUNDED'))::int AS pending_orders,
+             COALESCE(SUM(
+               CASE
+                 WHEN UPPER(order_status) NOT IN ('CANCELLED', 'REFUNDED')
+                  AND UPPER(payment_status) NOT IN ('REFUNDED')
+                  AND (
+                    UPPER(order_status) IN ('DELIVERED', 'COMPLETED')
+                    OR UPPER(payment_status) IN ('PAID', 'SUCCEEDED', 'SETTLED')
+                  )
+                 THEN grand_total
+                 ELSE 0
+               END
+             ), 0)::numeric AS eligible_order_spending
+           FROM ep_commerce.tb_ep_commerce_ord_order_master
+           WHERE company_code = $1 AND customer_id = $2::uuid AND active = true;`,
+          [this.companyCode, customerId]
+        ),
+        query<{ refunded_total: number }>(
+          `SELECT COALESCE(SUM(r.amount), 0)::numeric AS refunded_total
+           FROM ep_payment.tb_ep_payment_refund_refund_master r
+           JOIN ep_commerce.tb_ep_commerce_ord_order_master o ON o.id = r.order_id
+           WHERE o.company_code = $1 AND o.customer_id = $2::uuid AND o.active = true
+             AND r.active = true AND UPPER(r.status) IN ('COMPLETED', 'SUCCEEDED', 'PROCESSED')
+             AND UPPER(o.order_status) NOT IN ('CANCELLED', 'REFUNDED');`,
+          [this.companyCode, customerId]
+        ),
+        this.getPreferences(userId),
+        query<{ reviews_count: number; average_rating: number }>(
+          `SELECT COUNT(*)::int AS reviews_count,
+                  COALESCE(ROUND(AVG(rating)::numeric, 1), 0)::float AS average_rating
+           FROM ep_catalog.tb_ep_catalog_review_product_review_master
+           WHERE company_code = $1 AND customer_id = $2::uuid AND active = true;`,
+          [this.companyCode, customerId]
+        ),
+        query<any>(
+          `SELECT o.id,
+                  o.order_no AS "orderNumber",
+                  o.placed_at AS "placedAt",
+                  o.order_status AS status,
+                  o.payment_status AS "paymentStatus",
+                  o.grand_total::numeric AS "grandTotal",
+                  first_item.product_name_snapshot AS "primaryItemName",
+                  first_item.media_url AS "primaryImageUrl"
+           FROM ep_commerce.tb_ep_commerce_ord_order_master o
+           LEFT JOIN LATERAL (
+             SELECT oi.product_name_snapshot,
+                    (SELECT m.media_url
+                     FROM ep_catalog.tb_ep_catalog_media_product_media_detail m
+                     WHERE m.product_id = oi.product_id AND m.active = true
+                     ORDER BY m.is_primary DESC, m.sort_order ASC
+                     LIMIT 1) AS media_url
+             FROM ep_commerce.tb_ep_commerce_ord_order_item_detail oi
+             WHERE oi.order_id = o.id AND oi.active = true
+             ORDER BY oi.created_at ASC
+             LIMIT 1
+           ) first_item ON true
+           WHERE o.company_code = $1 AND o.customer_id = $2::uuid AND o.active = true
+           ORDER BY o.placed_at DESC
+           LIMIT 5;`,
+          [this.companyCode, customerId]
+        ),
+        query<any>(
+          `SELECT id,
+                  activity_type AS "activityType",
+                  module_code AS "moduleCode",
+                  reference_type AS "referenceType",
+                  reference_id AS "referenceId",
+                  activity_at AS "activityAt",
+                  metadata_json
+           FROM ep_audit.tb_ep_audit_activity_activity_log
+           WHERE company_code = $1 AND user_id = $2::uuid AND active = true
+           ORDER BY activity_at DESC
+           LIMIT 10;`,
+          [this.companyCode, userId]
+        ),
+      ]);
+
+    const orderStats = orderStatsRows[0] || {};
+    const eligibleSpending = Number(orderStats.eligible_order_spending || 0);
+    const refundedTotal = Number(refundRows[0]?.refunded_total || 0);
+    const totalSpending = Math.max(0, Math.round((eligibleSpending - refundedTotal) * 100) / 100);
+
+    const wishlistCount = Array.isArray(prefs?.wishlist) ? prefs.wishlist.length : 0;
+    const revStats = reviewRows[0] || { reviews_count: 0, average_rating: 0 };
+
+    return {
+      stats: {
+        totalOrders: Number(orderStats.total_orders || 0),
+        ordersThisMonth: Number(orderStats.orders_this_month || 0),
+        completedOrders: Number(orderStats.completed_orders || 0),
+        pendingOrders: Number(orderStats.pending_orders || 0),
+        cancelledOrders: Number(orderStats.cancelled_orders || 0),
+        totalSpending,
+        currency: 'NPR',
+        wishlistCount,
+        reviewsCount: Number(revStats.reviews_count || 0),
+        averageRating: Number(revStats.average_rating || 0),
+      },
+      recentOrders: recentOrderRows.map((row) => ({
+        id: row.id,
+        orderNumber: row.orderNumber,
+        placedAt: row.placedAt,
+        status: row.status,
+        paymentStatus: row.paymentStatus,
+        grandTotal: Number(row.grandTotal || 0),
+        primaryItemName: row.primaryItemName || null,
+        primaryImageUrl: row.primaryImageUrl || null,
+      })),
+      recentActivities: activityRows.map((row) => ({
+        id: row.id,
+        activityType: row.activityType,
+        moduleCode: row.moduleCode,
+        referenceType: row.referenceType || null,
+        referenceId: row.referenceId || null,
+        activityAt: row.activityAt,
+        summary: this.formatActivitySummary(row),
+      })),
+    };
+  }
+
+  async getReviewsByUserId(userId: string): Promise<any[]> {
+    const profile = await this.ensureProfileByUserId(userId);
+    if (!profile?.id) return [];
+
+    const rows = await query<any>(
+      `SELECT r.id,
+              r.product_id AS "productId",
+              r.order_item_id AS "orderItemId",
+              r.rating::int AS rating,
+              r.review_title AS "reviewTitle",
+              r.review_text AS "reviewText",
+              r.moderation_status AS "moderationStatus",
+              r.publish,
+              r.created_at AS "createdAt",
+              r.updated_at AS "updatedAt",
+              p.product_name AS "productName",
+              (SELECT m.media_url
+               FROM ep_catalog.tb_ep_catalog_media_product_media_detail m
+               WHERE m.product_id = r.product_id AND m.active = true
+               ORDER BY m.is_primary DESC, m.sort_order ASC
+               LIMIT 1) AS "productImage",
+              o.order_no AS "orderNumber",
+              o.placed_at AS "orderDate",
+              img.setting_value AS "imagesJson"
+       FROM ep_catalog.tb_ep_catalog_review_product_review_master r
+       JOIN ep_catalog.tb_ep_catalog_prd_product_master p ON p.id = r.product_id
+       LEFT JOIN ep_commerce.tb_ep_commerce_ord_order_item_detail oi ON oi.id = r.order_item_id
+       LEFT JOIN ep_commerce.tb_ep_commerce_ord_order_master o ON o.id = oi.order_id
+       LEFT JOIN ep_system.tb_ep_system_company_setting_master img
+         ON img.company_code = r.company_code
+        AND img.setting_group = 'REVIEW_IMAGES'
+        AND img.setting_key = r.id::text
+        AND img.active = true
+       WHERE r.company_code = $1
+         AND r.customer_id = $2::uuid
+         AND r.active = true
+       ORDER BY r.created_at DESC;`,
+      [this.companyCode, profile.id]
+    );
+
+    return rows.map((row) => {
+      let images: Array<{ url: string; publicId?: string }> = [];
+      if (row.imagesJson) {
+        try {
+          const parsed = JSON.parse(row.imagesJson);
+          if (Array.isArray(parsed)) images = parsed;
+        } catch {
+          images = [];
+        }
+      }
+      return {
+        id: row.id,
+        productId: row.productId,
+        orderItemId: row.orderItemId || null,
+        productName: row.productName || 'Product',
+        productImage: row.productImage || '/images/cat_smartwatch.jpg',
+        orderNumber: row.orderNumber || null,
+        orderDate: row.orderDate || row.createdAt,
+        rating: Number(row.rating || 0),
+        reviewTitle: row.reviewTitle || '',
+        reviewText: row.reviewText || '',
+        moderationStatus: row.moderationStatus || 'PENDING',
+        isModerationPending: String(row.moderationStatus || '').toUpperCase() !== 'APPROVED',
+        images,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt || row.createdAt,
+      };
+    });
+  }
+
+  async updateReviewById(
+    userId: string,
+    reviewId: string,
+    patch: {
+      rating?: number;
+      reviewTitle?: string | null;
+      reviewText?: string;
+      images?: Array<{ url: string; publicId?: string }>;
+    }
+  ): Promise<any> {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(reviewId || ''))) {
+      const err: any = new Error('Invalid review identifier.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const profile = await this.ensureProfileByUserId(userId);
+    if (!profile?.id) {
+      const err: any = new Error('Customer profile not found.');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const existing = await query<any>(
+      `SELECT id, customer_id, rating, review_title, review_text, moderation_status
+       FROM ep_catalog.tb_ep_catalog_review_product_review_master
+       WHERE company_code = $1 AND id = $2::uuid AND active = true
+       LIMIT 1;`,
+      [this.companyCode, reviewId]
+    );
+
+    if (!existing[0]) {
+      const err: any = new Error('Review not found.');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    if (existing[0].customer_id !== profile.id) {
+      const err: any = new Error('You do not have permission to edit this review.');
+      err.statusCode = 403;
+      throw err;
+    }
+
+    const nextRating =
+      patch.rating !== undefined ? Number(patch.rating) : Number(existing[0].rating);
+    if (!Number.isInteger(nextRating) || nextRating < 1 || nextRating > 5) {
+      const err: any = new Error('Rating must be a whole number between 1 and 5.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const nextText =
+      patch.reviewText !== undefined
+        ? String(patch.reviewText).trim()
+        : String(existing[0].review_text || '').trim();
+    if (!nextText || nextText.length < 3) {
+      const err: any = new Error('Review description must be at least 3 characters.');
+      err.statusCode = 400;
+      throw err;
+    }
+    if (nextText.length > 2000) {
+      const err: any = new Error('Review description cannot exceed 2000 characters.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const nextTitle =
+      patch.reviewTitle !== undefined
+        ? String(patch.reviewTitle || '').trim().slice(0, 180) || null
+        : existing[0].review_title;
+
+    // Respect moderation workflow: edited reviews require re-moderation instead of bypassing approval
+    const nextModerationStatus = 'PENDING';
+
+    await execute(
+      `UPDATE ep_catalog.tb_ep_catalog_review_product_review_master
+       SET rating = $3,
+           review_title = $4,
+           review_text = $5,
+           moderation_status = $6,
+           publish = false,
+           updated_at = clock_timestamp(),
+           updated_by = $7::uuid
+       WHERE company_code = $1 AND id = $2::uuid;`,
+      [this.companyCode, reviewId, nextRating, nextTitle, nextText, nextModerationStatus, userId]
+    );
+
+    if (Array.isArray(patch.images)) {
+      const sanitizedImages = patch.images
+        .filter((img) => img && typeof img.url === 'string' && img.url.trim().length > 0)
+        .slice(0, 5)
+        .map((img) => ({
+          url: String(img.url).trim(),
+          ...(img.publicId ? { publicId: String(img.publicId).trim() } : {}),
+        }));
+
+      await execute(
+        `INSERT INTO ep_system.tb_ep_system_company_setting_master (
+          id, company_code, setting_group, setting_key, setting_value, value_type, is_sensitive, active, publish
+        ) VALUES (
+          gen_random_uuid(), $1, 'REVIEW_IMAGES', $2, $3, 'JSON', false, true, false
+        )
+        ON CONFLICT (company_code, setting_group, setting_key)
+        DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_at = clock_timestamp(), active = true;`,
+        [this.companyCode, reviewId, JSON.stringify(sanitizedImages)]
+      );
+    }
+
+    try {
+      await this.recordActivityLog({
+        userId,
+        activityType: 'REVIEW_UPDATED',
+        moduleCode: 'CATALOG',
+        referenceType: 'REVIEW',
+        referenceId: reviewId,
+        metadata: {
+          rating: nextRating,
+          summary: `Updated product review (${nextRating}★)`,
+        },
+      });
+    } catch {
+      // non-fatal audit log
+    }
+
+    const all = await this.getReviewsByUserId(userId);
+    return all.find((r) => r.id === reviewId) || null;
+  }
 }

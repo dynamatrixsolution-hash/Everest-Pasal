@@ -71,11 +71,27 @@ export async function addTicketMessageHandler(req: Request, res: Response): Prom
   try {
     const user = (req as any).user;
     const ticketId = req.params.id as string;
-    const { messageBody, isInternal } = req.body;
+    const { messageBody, isInternal, attachments } = req.body;
     const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
     const repo = new SupportRepository(companyCode);
 
-    const message = await repo.addMessage(ticketId, user.id, messageBody, Boolean(isInternal && user.userType === 'ADMIN'));
+    const ticket = await repo.getTicketDetails(ticketId);
+    if (!ticket) {
+      sendError(res, 'TICKET_NOT_FOUND', 'Support ticket not found', 404);
+      return;
+    }
+    if (user.userType !== 'ADMIN' && ticket.requester_user_id !== user.id) {
+      sendError(res, 'FORBIDDEN', 'You do not have permission to reply to this ticket', 403);
+      return;
+    }
+
+    const message = await repo.addMessage(
+      ticketId,
+      user.id,
+      messageBody,
+      Boolean(isInternal && user.userType === 'ADMIN'),
+      Array.isArray(attachments) ? attachments : undefined
+    );
     sendSuccess(res, message, 'Message added to ticket', 201);
   } catch (error: any) {
     sendError(res, 'ADD_MESSAGE_FAILED', error.message, 400);

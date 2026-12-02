@@ -24,6 +24,7 @@ import { StorefrontPage } from './pages/customer/StorefrontPage.js';
 // Lazy-loaded Public & Customer Pages
 const ProductDetailPage = lazy(() => import('./pages/customer/ProductDetailPage.js').then((m) => ({ default: m.ProductDetailPage })));
 const CartCheckoutPage = lazy(() => import('./pages/customer/CartCheckoutPage.js').then((m) => ({ default: m.CartCheckoutPage })));
+const OrderConfirmationPage = lazy(() => import('./pages/customer/OrderConfirmationPage.js').then((m) => ({ default: m.OrderConfirmationPage })));
 const CustomerOrdersPage = lazy(() => import('./pages/customer/CustomerOrdersPage.js').then((m) => ({ default: m.CustomerOrdersPage })));
 const MyAccountPage = lazy(() => import('./pages/customer/MyAccountPage.js').then((m) => ({ default: m.MyAccountPage })));
 const OrderTrackingPage = lazy(() => import('./pages/customer/OrderTrackingPage.js').then((m) => ({ default: m.OrderTrackingPage })));
@@ -482,8 +483,14 @@ const AppRouterContent: React.FC = () => {
 
         {path === '/cart' && (
           <CartCheckoutPage
-            onOrderPlaced={() => navigate('/orders')}
+            onOrderPlaced={(orderId) => navigate(`/order-confirmation/${encodeURIComponent(orderId)}`)}
             onContinueShopping={() => navigate('/')}
+          />
+        )}
+
+        {path.startsWith('/order-confirmation/') && (
+          <OrderConfirmationPage
+            orderId={decodeURIComponent(path.replace('/order-confirmation/', ''))}
           />
         )}
 

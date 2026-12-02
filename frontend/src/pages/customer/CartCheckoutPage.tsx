@@ -17,11 +17,11 @@ interface CartCheckoutPageProps {
 export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   onOrderPlaced,
 }) => {
-  const { cart, updateQuantity, removeItem, clearCart, addToCart } = useCart();
+  const { cart, updateQuantity, removeItem, refreshCart, addToCart } = useCart();
   const { isAuthenticated } = useAuth();
   const { navigate } = useRouter();
 
-  // Current Step: 'cart' (Image 2) | 'checkout' (Image 1) | 'confirmation' (Image 3)
+  // Current Step: 'cart' (Image 2) | 'checkout' (Image 1) | 'confirmation'
   const [step, setStep] = useState<'cart' | 'checkout' | 'confirmation'>('cart');
   // Track unchecked items (all real cart items selected by default)
   const [selectedItemIds, setSelectedItemIds] = useState<Record<string, boolean>>({});
@@ -30,6 +30,17 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   const [promoCode, setPromoCode] = useState<string>('');
   const [appliedPromoCode, setAppliedPromoCode] = useState<string>('');
   const [discountAmount, setDiscountAmount] = useState<number>(0);
+  const [promoBreakdown, setPromoBreakdown] = useState<{
+    couponCode: string;
+    ownerType: 'VENDOR' | 'PLATFORM';
+    merchantId: string | null;
+    merchantName: string | null;
+    eligibleSubtotal: number;
+    productDiscountAmount: number;
+    shippingDiscountAmount: number;
+    discountAmount: number;
+    vendorDiscounts: Record<string, number>;
+  } | null>(null);
   const [promoMessage, setPromoMessage] = useState<string>('');
   const [promoError, setPromoError] = useState<string>('');
   const [isApplyingPromo, setIsApplyingPromo] = useState<boolean>(false);
@@ -39,14 +50,31 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   const [selectedAddressId, setSelectedAddressId] = useState<string>('');
   const [deliveryAddress, setDeliveryAddress] = useState<string>('');
   const [addressLoaded, setAddressLoaded] = useState<boolean>(false);
+  const [isAddingNewAddress, setIsAddingNewAddress] = useState<boolean>(false);
+  const [isSavingNewAddress, setIsSavingNewAddress] = useState<boolean>(false);
+  const [newAddrError, setNewAddrError] = useState<string>('');
+  const [newAddrForm, setNewAddrForm] = useState({
+    recipientName: '',
+    phoneNo: '',
+    addressLine1: '',
+    city: 'Kathmandu',
+    stateProvince: 'Bagmati',
+    postalCode: '44600',
+    isDefault: true,
+  });
   const [deliveryMethod, setDeliveryMethod] = useState<string>('Standard delivery · 3-5 business days');
   const [paymentMethod, setPaymentMethod] = useState<string>('eSewa / Khalti / Cash on Delivery');
   const [selectedPaymentGateway, setSelectedPaymentGateway] = useState<'COD' | 'ESEWA' | 'KHALTI'>('COD');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [checkoutError, setCheckoutError] = useState<string>('');
-  const [placedOrderId, setPlacedOrderId] = useState<string>('EP-ORD-8821');
+  const [placedOrderId, setPlacedOrderId] = useState<string>('');
+  const [checkoutIdemKey, setCheckoutIdemKey] = useState<string>(() =>
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? `chk_${crypto.randomUUID()}`
+      : `chk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+  );
 
-  // Interactive In-Page Edit Modals for Image 1 Change Buttons
+  // Interactive In-Page Edit Modals
   const [editingModal, setEditingModal] = useState<'address' | 'delivery' | 'payment' | null>(null);
   const [tempAddress, setTempAddress] = useState<string>('');
 
@@ -113,8 +141,11 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
     cart && cart.items.length > 0
       ? cart.items.map((it, idx) => ({
           id: it.id || `item-${idx + 1}`,
+          offerId: it.offerId,
+          productId: it.offer?.product?.id || '',
+          merchantId: it.offer?.organization?.id || 'EVEREST_DIRECT',
           title: it.offer.title,
-          tag: it.offer.organization?.tradeName || 'Everest Direct',
+          tag: it.offer.organization?.tradeName || it.offer.organization?.legalName || 'Everest Direct',
           description: (it.offer.product as any)?.description || 'Verified marketplace listing.',
           unitPrice: Number(it.unitPrice) || 0,
           comparePrice: Number((it.offer as any)?.compareAtPrice) || 0,
@@ -134,10 +165,47 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   const shippingFee = selectedItems.length > 0 ? 100 : 0;
   const finalTotal = Math.max(0, subtotal + shippingFee - discountAmount);
 
-  const handleApplyPromo = async () => {
-    const code = promoCode.trim().toUpperCase();
+  // Vendor-level breakdown (keeps each vendor's subtotal & discount isolated)
+  const vendorGroups = (() => {
+    const map = new Map<string, { merchantId: string; merchantName: string; subtotal: number; discount: number }>();
+    for (const item of selectedItems) {
+      const existing = map.get(item.merchantId);
+      const lineGross = item.unitPrice * item.quantity;
+      if (existing) {
+        existing.subtotal += lineGross;
+      } else {
+        map.set(item.merchantId, {
+          merchantId: item.merchantId,
+          merchantName: item.tag,
+          subtotal: lineGross,
+          discount: 0,
+        });
+      }
+    }
+    if (promoBreakdown?.vendorDiscounts) {
+      for (const [mId, disc] of Object.entries(promoBreakdown.vendorDiscounts)) {
+        const grp = map.get(mId);
+        if (grp) {
+          grp.discount = Number(disc || 0);
+        }
+      }
+    }
+    return Array.from(map.values());
+  })();
+
+  const selectedItemsSignature = selectedItems
+    .map((it) => `${it.id}:${it.quantity}:${it.unitPrice}:${it.merchantId}`)
+    .join('|');
+
+  const validatePromoAgainstItems = async (codeToValidate: string) => {
+    const code = codeToValidate.trim().toUpperCase();
     if (!code) {
       setPromoError('Please enter a promo code.');
+      setPromoMessage('');
+      return;
+    }
+    if (selectedItems.length === 0) {
+      setPromoError('Select at least one product before applying a promo code.');
       setPromoMessage('');
       return;
     }
@@ -149,23 +217,77 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
       const res: any = await ApiClient.post('/api/v1/pricing/coupons/validate', {
         code,
         subtotal,
+        shippingFee,
+        items: selectedItems.map((it) => ({
+          key: it.id,
+          listingVariantId: it.offerId,
+          productId: it.productId,
+          merchantId: it.merchantId,
+          merchantName: it.tag,
+          quantity: it.quantity,
+          unitPrice: it.unitPrice,
+        })),
       });
       const data = res?.data || res;
       const computedDiscount = Math.max(0, Number(data?.discountAmount ?? data?.discountValue ?? 0));
       setDiscountAmount(computedDiscount);
       setAppliedPromoCode(data?.couponCode || code);
+      setPromoBreakdown({
+        couponCode: data?.couponCode || code,
+        ownerType: data?.ownerType || 'PLATFORM',
+        merchantId: data?.merchantId || null,
+        merchantName: data?.merchantName || null,
+        eligibleSubtotal: Number(data?.eligibleSubtotal ?? subtotal),
+        productDiscountAmount: Number(data?.productDiscountAmount ?? computedDiscount),
+        shippingDiscountAmount: Number(data?.shippingDiscountAmount ?? 0),
+        discountAmount: computedDiscount,
+        vendorDiscounts: data?.vendorDiscounts || {},
+      });
       setPromoMessage(
-        data?.message || `Promo code applied: Rs ${computedDiscount.toLocaleString()} discount`
+        res?.message ||
+          data?.message ||
+          `Promo code applied: Rs ${computedDiscount.toLocaleString()} discount`
       );
     } catch (err: any) {
       setDiscountAmount(0);
       setAppliedPromoCode('');
+      setPromoBreakdown(null);
       setPromoMessage('');
       setPromoError(err?.message || 'Invalid, expired, or ineligible promo code.');
     } finally {
       setIsApplyingPromo(false);
     }
   };
+
+  const handleApplyPromo = async () => {
+    await validatePromoAgainstItems(promoCode);
+  };
+
+  const handleRemovePromo = () => {
+    setPromoCode('');
+    setAppliedPromoCode('');
+    setDiscountAmount(0);
+    setPromoBreakdown(null);
+    setPromoMessage('');
+    setPromoError('');
+  };
+
+  useEffect(() => {
+    if (!appliedPromoCode) return;
+    if (selectedItems.length === 0) {
+      handleRemovePromo();
+      return;
+    }
+    validatePromoAgainstItems(appliedPromoCode);
+  }, [selectedItemsSignature]);
+
+  useEffect(() => {
+    setCheckoutIdemKey(
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? `chk_${crypto.randomUUID()}`
+        : `chk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+    );
+  }, [selectedItemsSignature, selectedAddressId, selectedPaymentGateway, appliedPromoCode]);
 
   const handleToggleSelect = (id: string) => {
     setSelectedItemIds((prev) => ({ ...prev, [id]: !(prev[id] ?? true) }));
@@ -181,36 +303,83 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleSaveNewCheckoutAddress = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNewAddrError('');
+    if (!newAddrForm.recipientName.trim() || !newAddrForm.phoneNo.trim() || !newAddrForm.addressLine1.trim() || !newAddrForm.city.trim()) {
+      setNewAddrError('Please fill in recipient name, phone number, street address, and city.');
+      return;
+    }
+    try {
+      setIsSavingNewAddress(true);
+      const res: any = await ApiClient.post('/api/v1/customer/addresses', {
+        recipientName: newAddrForm.recipientName.trim(),
+        phoneNo: newAddrForm.phoneNo.trim(),
+        addressLine1: newAddrForm.addressLine1.trim(),
+        addressLine2: newAddrForm.stateProvince.trim() || 'Bagmati',
+        city: newAddrForm.city.trim(),
+        stateProvince: newAddrForm.stateProvince.trim() || 'Bagmati',
+        postalCode: newAddrForm.postalCode.trim() || '44600',
+        isDefault: newAddrForm.isDefault,
+      });
+      const saved = res?.data || res;
+      if (saved?.id) {
+        setSavedAddresses((prev) => [saved, ...prev]);
+        setSelectedAddressId(saved.id);
+        setDeliveryAddress(formatCustomerAddress(saved));
+      } else {
+        setDeliveryAddress(`${newAddrForm.recipientName}, ${newAddrForm.addressLine1}, ${newAddrForm.city} (${newAddrForm.phoneNo})`);
+      }
+      setIsAddingNewAddress(false);
+      setEditingModal(null);
+      setCheckoutError('');
+    } catch (err: any) {
+      setNewAddrError(err?.message || 'Unable to save delivery address.');
+    } finally {
+      setIsSavingNewAddress(false);
+    }
+  };
+
   const handlePlaceOrder = async () => {
-    if (!deliveryAddress.trim()) {
-      setCheckoutError('Please add a delivery address before placing your order.');
-      navigate('/account?tab=addresses');
+    if (!isAuthenticated) {
+      navigate('/login?redirect=/cart');
+      return;
+    }
+    if (selectedItems.length === 0) {
+      setCheckoutError('Please select at least one item to place an order.');
+      return;
+    }
+    if (!deliveryAddress.trim() && !selectedAddressId) {
+      setCheckoutError('Please select or add a delivery address below before placing your order.');
+      setIsAddingNewAddress(true);
+      setEditingModal('address');
       return;
     }
 
     try {
       setIsSubmitting(true);
       setCheckoutError('');
-      const idempotencyKey = `chk_${Date.now()}`;
-      const res = await ApiClient.post<{ status: string; order: { id: string; orderNumber: string } }>(
+      const res: any = await ApiClient.post<{ status: string; order: { id: string; orderNumber: string } }>(
         '/api/v1/orders/checkout',
         {
-          idempotencyKey,
+          idempotencyKey: checkoutIdemKey,
           paymentGateway: selectedPaymentGateway,
           shippingAddressId: selectedAddressId || undefined,
+          selectedItemIds: selectedItems.map((it) => it.id),
           couponCode: appliedPromoCode || undefined,
-          discountAmount: discountAmount || 0,
           notes: `Delivery to: ${deliveryAddress} via ${deliveryMethod}${appliedPromoCode ? ` (Coupon: ${appliedPromoCode})` : ''}`,
         }
       );
-      if (res?.order?.orderNumber) {
-        setPlacedOrderId(res.order.orderNumber);
+      const createdOrder = res?.data?.order || res?.order;
+      if (!createdOrder?.id) {
+        throw new Error('Order creation did not return a valid order reference.');
       }
-      await clearCart();
-      setStep('confirmation');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setPlacedOrderId(createdOrder.id);
+      await refreshCart();
       if (onOrderPlaced) {
-        onOrderPlaced(placedOrderId);
+        onOrderPlaced(createdOrder.id);
+      } else {
+        navigate(`/order-confirmation/${encodeURIComponent(createdOrder.id)}`);
       }
     } catch (err: any) {
       setCheckoutError(err?.message || 'Failed to place order. Please verify your cart and address.');
@@ -945,7 +1114,10 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                       {!deliveryAddress && addressLoaded ? (
                         <button
                           type="button"
-                          onClick={() => navigate('/account?tab=addresses')}
+                          onClick={() => {
+                            setIsAddingNewAddress(true);
+                            setEditingModal('address');
+                          }}
                           style={{
                             backgroundColor: '#E12B38',
                             border: 'none',
@@ -1166,11 +1338,11 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                             color: '#111827',
                           }}
                         >
-                          Select or Update Delivery Address:
+                          Select or Add Delivery Address:
                         </label>
                         <button
                           type="button"
-                          onClick={() => navigate('/account?tab=addresses')}
+                          onClick={() => setIsAddingNewAddress((v) => !v)}
                           style={{
                             background: 'none',
                             border: 'none',
@@ -1181,9 +1353,82 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                             textDecoration: 'underline',
                           }}
                         >
-                          Manage Saved Addresses →
+                          {isAddingNewAddress ? 'Close New Address Form' : '+ Add New Address'}
                         </button>
                       </div>
+
+                      {isAddingNewAddress && (
+                        <form
+                          onSubmit={handleSaveNewCheckoutAddress}
+                          style={{
+                            backgroundColor: '#FFFFFF',
+                            border: '1px solid #E2E8F0',
+                            borderRadius: '8px',
+                            padding: '12px',
+                            marginBottom: '12px',
+                            display: 'grid',
+                            gridTemplateColumns: '1fr 1fr',
+                            gap: '8px',
+                          }}
+                        >
+                          <input
+                            type="text"
+                            placeholder="Recipient Full Name *"
+                            value={newAddrForm.recipientName}
+                            onChange={(e) => setNewAddrForm((p) => ({ ...p, recipientName: e.target.value }))}
+                            style={{ padding: '7px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '12px' }}
+                          />
+                          <input
+                            type="text"
+                            placeholder="Phone Number *"
+                            value={newAddrForm.phoneNo}
+                            onChange={(e) => setNewAddrForm((p) => ({ ...p, phoneNo: e.target.value }))}
+                            style={{ padding: '7px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '12px' }}
+                          />
+                          <input
+                            type="text"
+                            placeholder="Street / Area Address *"
+                            value={newAddrForm.addressLine1}
+                            onChange={(e) => setNewAddrForm((p) => ({ ...p, addressLine1: e.target.value }))}
+                            style={{ gridColumn: '1 / -1', padding: '7px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '12px' }}
+                          />
+                          <input
+                            type="text"
+                            placeholder="City *"
+                            value={newAddrForm.city}
+                            onChange={(e) => setNewAddrForm((p) => ({ ...p, city: e.target.value }))}
+                            style={{ padding: '7px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '12px' }}
+                          />
+                          <input
+                            type="text"
+                            placeholder="Province"
+                            value={newAddrForm.stateProvince}
+                            onChange={(e) => setNewAddrForm((p) => ({ ...p, stateProvince: e.target.value }))}
+                            style={{ padding: '7px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '12px' }}
+                          />
+                          {newAddrError && (
+                            <div style={{ gridColumn: '1 / -1', color: '#DC2626', fontSize: '11.5px', fontWeight: 600 }}>
+                              {newAddrError}
+                            </div>
+                          )}
+                          <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                            <button
+                              type="button"
+                              onClick={() => setIsAddingNewAddress(false)}
+                              style={{ backgroundColor: '#FFFFFF', border: '1px solid #CBD5E1', padding: '6px 12px', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={isSavingNewAddress}
+                              style={{ backgroundColor: '#0B4EA2', color: '#FFFFFF', border: 'none', padding: '6px 14px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                            >
+                              {isSavingNewAddress ? 'Saving...' : 'Save & Use Address'}
+                            </button>
+                          </div>
+                        </form>
+                      )}
 
                       {savedAddresses.length > 0 && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
@@ -1446,13 +1691,59 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                 </p>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                  {/* Subtotal */}
+                  {/* Vendor-Level Subtotals & Discounts (Multi-Vendor Isolation) */}
+                  {vendorGroups.length > 0 && (
+                    <div style={{ backgroundColor: '#FAF8F5', border: '1px solid #EDE8E1', borderRadius: '8px', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <div style={{ fontSize: '10.5px', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                        Vendor Breakdown
+                      </div>
+                      {vendorGroups.map((vg) => {
+                        const remaining = Math.max(0, vg.subtotal - vg.discount);
+                        return (
+                          <div key={vg.merchantId} style={{ fontSize: '12px', borderBottom: '1px dashed #E2E8F0', paddingBottom: '5px' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600, color: '#111827' }}>
+                              <span>{vg.merchantName}</span>
+                              <span>Rs {vg.subtotal.toLocaleString()}</span>
+                            </div>
+                            {vg.discount > 0 && (
+                              <div style={{ display: 'flex', justifyContent: 'space-between', color: '#059669', fontSize: '11px', fontWeight: 600 }}>
+                                <span>Promo ({appliedPromoCode})</span>
+                                <span>- Rs {vg.discount.toLocaleString()} (Net: Rs {remaining.toLocaleString()})</span>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Original Subtotal */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
-                    <span style={{ color: '#111827' }}>Subtotal ({selectedTotalQty} {selectedTotalQty === 1 ? 'item' : 'items'})</span>
+                    <span style={{ color: '#111827' }}>Original Subtotal ({selectedTotalQty} {selectedTotalQty === 1 ? 'item' : 'items'})</span>
                     <span style={{ color: '#111827', fontWeight: 600 }}>
                       Rs {subtotal.toLocaleString()}
                     </span>
                   </div>
+
+                  {/* Discount */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
+                    <span style={{ color: '#111827' }}>
+                      Discount
+                      {appliedPromoCode ? ` (${appliedPromoCode})` : ''}
+                      {promoBreakdown?.merchantName ? ` · ${promoBreakdown.merchantName}` : ''}
+                    </span>
+                    <span style={{ color: discountAmount > 0 ? '#059669' : '#111827', fontWeight: 600 }}>
+                      {discountAmount > 0 ? `- Rs ${discountAmount.toLocaleString()}` : 'Rs 0'}
+                    </span>
+                  </div>
+
+                  {/* Remaining Product Amount */}
+                  {discountAmount > 0 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', color: '#475569' }}>
+                      <span>Remaining Product Amount</span>
+                      <span style={{ fontWeight: 600 }}>Rs {Math.max(0, subtotal - (promoBreakdown?.productDiscountAmount ?? discountAmount)).toLocaleString()}</span>
+                    </div>
+                  )}
 
                   {/* Shipping fee */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
@@ -1460,16 +1751,8 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                     <span style={{ color: '#111827', fontWeight: 600 }}>Rs {shippingFee}</span>
                   </div>
 
-                  {/* Discount */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
-                    <span style={{ color: '#111827' }}>Discount</span>
-                    <span style={{ color: '#111827', fontWeight: 600 }}>
-                      {discountAmount > 0 ? `- Rs ${discountAmount}` : 'Rs 0'}
-                    </span>
-                  </div>
-
-                  {/* Discount Code Input with Apply Button (Shown in Step 1 Cart view) */}
-                  {step === 'cart' && (
+                  {/* Discount Code Input with Apply Button (Shown in Cart & Checkout) */}
+                  {(step === 'cart' || step === 'checkout') && (
                     <div style={{ marginTop: '2px' }}>
                       <div style={{ display: 'flex', gap: '8px' }}>
                         <input
@@ -1506,8 +1789,17 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                         </button>
                       </div>
                       {promoMessage && (
-                        <div style={{ fontSize: '11px', color: '#059669', marginTop: '4px', fontWeight: 600 }}>
-                          ✓ {promoMessage}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: '#059669', marginTop: '6px', fontWeight: 600 }}>
+                          <span>✓ {promoMessage}</span>
+                          {appliedPromoCode && (
+                            <button
+                              type="button"
+                              onClick={handleRemovePromo}
+                              style={{ background: 'none', border: 'none', color: '#DC2626', fontSize: '11px', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline', marginLeft: '8px' }}
+                            >
+                              Remove
+                            </button>
+                          )}
                         </div>
                       )}
                       {promoError && (

@@ -41,3 +41,17 @@ export async function markAllNotificationsReadHandler(req: Request, res: Respons
     sendError(res, 'MARK_ALL_READ_FAILED', error.message, 400);
   }
 }
+
+export async function dismissNotificationHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const user = (req as any).user;
+    const notificationId = req.params.id as string;
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const repo = new CommsRepository(companyCode);
+
+    await repo.dismissNotification(notificationId, user.id);
+    sendSuccess(res, { dismissed: true }, 'Notification dismissed', 200);
+  } catch (error: any) {
+    sendError(res, 'DISMISS_NOTIFICATION_FAILED', error.message, 400);
+  }
+}

@@ -35,7 +35,11 @@ export async function addItemToCartHandler(req: Request, res: Response): Promise
       return;
     }
 
-    const qty = quantity ? parseInt(quantity, 10) : 1;
+    const qty = quantity === undefined || quantity === null ? 1 : Number(quantity);
+    if (!Number.isInteger(qty) || qty < 1 || qty > 999) {
+      sendError(res, 'VALIDATION_FAILED', 'quantity must be a whole number between 1 and 999.', 400);
+      return;
+    }
     const cart = await cartService.addItem(accountId, offerId, qty);
     sendSuccess(res, { cart }, 'Item added to cart', 200);
   } catch (err: any) {
@@ -56,10 +60,16 @@ export async function updateCartItemQuantityHandler(req: Request, res: Response)
       sendError(res, 'VALIDATION_FAILED', 'quantity is required.', 400);
       return;
     }
-    const cart = await cartService.updateItemQuantity(accountId, itemId, parseInt(quantity, 10));
+    const qty = Number(quantity);
+    if (!Number.isInteger(qty) || qty < 0 || qty > 999) {
+      sendError(res, 'VALIDATION_FAILED', 'quantity must be a whole number between 0 and 999.', 400);
+      return;
+    }
+    const cart = await cartService.updateItemQuantity(accountId, itemId, qty);
     sendSuccess(res, { cart }, 'Cart updated', 200);
   } catch (err: any) {
-    sendError(res, 'UPDATE_QUANTITY_FAILED', err.message, 400);
+    const status = /not found/i.test(err.message) ? 404 : 400;
+    sendError(res, 'UPDATE_QUANTITY_FAILED', err.message, status);
   }
 }
 
@@ -74,7 +84,8 @@ export async function removeCartItemHandler(req: Request, res: Response): Promis
     const cart = await cartService.removeItem(accountId, itemId);
     sendSuccess(res, { cart }, 'Item removed from cart', 200);
   } catch (err: any) {
-    sendError(res, 'REMOVE_ITEM_FAILED', err.message, 400);
+    const status = /not found/i.test(err.message) ? 404 : 400;
+    sendError(res, 'REMOVE_ITEM_FAILED', err.message, status);
   }
 }
 
