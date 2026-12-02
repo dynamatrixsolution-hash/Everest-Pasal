@@ -1192,7 +1192,7 @@ export const VendorOrdersPage: React.FC = () => {
                   </svg>
                   <span style={{ backgroundColor: '#FEE2E2', color: '#DC2626', fontSize: '10px', fontWeight: 700, padding: '2px 8px', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                     <span style={{ width: '4px', height: '4px', borderRadius: '50%', backgroundColor: '#DC2626' }}></span>
-                    Processing
+                    {activeOrderDrawer.fulfillment_status}
                   </span>
                 </div>
 
@@ -1227,7 +1227,7 @@ export const VendorOrdersPage: React.FC = () => {
                   <span>•</span>
                   <span>{activeOrderDrawer.customer_location}</span>
                 </div>
-                <span>16 Sept, 10:32 AM</span>
+                <span>{activeOrderDrawer.created_at}</span>
               </div>
             </div>
 
@@ -1288,10 +1288,21 @@ export const VendorOrdersPage: React.FC = () => {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div style={{ backgroundColor: '#F8FAFC', borderRadius: '8px', padding: '10px 12px', border: '1px solid #E2E8F0' }}>
                   <div style={{ fontSize: '10px', color: '#64748B' }}>Payment status</div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '4px' }}>
-                    <div style={{ fontSize: '13px', fontWeight: 800, color: '#0F172A' }}>NPR 2,640</div>
-                    <span style={{ backgroundColor: '#DCFCE7', color: '#16A34A', fontSize: '9.5px', fontWeight: 700, padding: '2px 6px', borderRadius: '4px' }}>
-                      Paid (eSewa)
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '4px', gap: '6px' }}>
+                    <div style={{ fontSize: '13px', fontWeight: 800, color: '#0F172A' }}>
+                      NPR {Number(activeOrderDrawer.total_amount || 0).toLocaleString()}
+                    </div>
+                    <span
+                      style={{
+                        backgroundColor: activeOrderDrawer.payment_status === 'Paid' ? '#DCFCE7' : '#FEF3C7',
+                        color: activeOrderDrawer.payment_status === 'Paid' ? '#16A34A' : '#B45309',
+                        fontSize: '9.5px',
+                        fontWeight: 700,
+                        padding: '2px 6px',
+                        borderRadius: '4px',
+                      }}
+                    >
+                      {activeOrderDrawer.payment_status} ({activeOrderDrawer.payment_method})
                     </span>
                   </div>
                 </div>
@@ -1301,7 +1312,7 @@ export const VendorOrdersPage: React.FC = () => {
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '4px' }}>
                     <div style={{ fontSize: '13px', fontWeight: 800, color: '#0F172A' }}>Central Hub</div>
                     <span style={{ backgroundColor: '#EFF6FF', color: '#2563EB', fontSize: '9.5px', fontWeight: 700, padding: '2px 6px', borderRadius: '4px' }}>
-                      Reserved (3)
+                      Reserved ({activeOrderDrawer.items_count})
                     </span>
                   </div>
                 </div>
@@ -1312,58 +1323,46 @@ export const VendorOrdersPage: React.FC = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
                   <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>Pick & Pack Verification</div>
                   <span style={{ backgroundColor: '#FEF3C7', color: '#D97706', fontSize: '10px', fontWeight: 700, padding: '2px 6px', borderRadius: '4px' }}>
-                    {Object.values(pickedItems).filter(Boolean).length} / 2 Picked
+                    {activeOrderDrawer.items.filter((it) => pickedItems[it.id]).length} / {activeOrderDrawer.items.length} Picked
                   </span>
                 </div>
                 <div style={{ fontSize: '11px', color: '#64748B', marginBottom: '12px' }}>
                   Tick every verified physical item before packing.
                 </div>
 
-                {/* Items to verify */}
+                {/* Items to verify (dynamic from order) */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {/* Item 1 */}
-                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '10px', backgroundColor: '#F8FAFC', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
-                    <input
-                      type="checkbox"
-                      checked={!!pickedItems['it-1']}
-                      onChange={(e) => setPickedItems({ ...pickedItems, 'it-1': e.target.checked })}
-                      style={{ accentColor: '#1A56DB', marginTop: '3px', cursor: 'pointer' }}
-                    />
-                    <div style={{ width: '38px', height: '38px', borderRadius: '4px', overflow: 'hidden', flexShrink: 0 }}>
-                      <img src="/images/product_dhaka_topi.jpg" alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  {activeOrderDrawer.items.map((item) => (
+                    <div key={item.id} style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '10px', backgroundColor: '#F8FAFC', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
+                      <input
+                        type="checkbox"
+                        checked={!!pickedItems[item.id]}
+                        onChange={(e) => setPickedItems({ ...pickedItems, [item.id]: e.target.checked })}
+                        style={{ accentColor: '#1A56DB', marginTop: '3px', cursor: 'pointer' }}
+                      />
+                      <div style={{ width: '38px', height: '38px', borderRadius: '4px', overflow: 'hidden', flexShrink: 0, border: '1px solid #E2E8F0' }}>
+                        <img src={item.image || '/images/hero_tea_coffee.jpg'} alt={item.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: '12px', fontWeight: 700, color: '#0F172A' }}>
+                          {item.title} × {item.qty}
+                        </div>
+                        <div style={{ fontSize: '10px', color: '#64748B' }}>
+                          SKU: {item.sku} • NPR {Number(item.price || 0).toLocaleString()} each
+                        </div>
+                        <div style={{ fontSize: '10px', color: '#10B981', fontWeight: 600, marginTop: '2px' }}>✔ Verified in store order</div>
+                      </div>
+                      <div style={{ fontSize: '12px', fontWeight: 700, color: '#0F172A', whiteSpace: 'nowrap' }}>
+                        NPR {Number(item.total || item.price * item.qty || 0).toLocaleString()}
+                      </div>
                     </div>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: '12px', fontWeight: 700, color: '#0F172A' }}>Traditional Dhaka Topi × 2</div>
-                      <div style={{ fontSize: '10px', color: '#64748B' }}>SKU: EP-TEA-003 • Orthodox Tea Estate</div>
-                      <div style={{ fontSize: '10px', color: '#10B981', fontWeight: 600, marginTop: '2px' }}>✔ 40 units remaining in stock</div>
-                    </div>
-                    <div style={{ fontSize: '12px', fontWeight: 700, color: '#0F172A' }}>NPR 1,000</div>
-                  </div>
-
-                  {/* Item 2 */}
-                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '10px', backgroundColor: '#F8FAFC', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
-                    <input
-                      type="checkbox"
-                      checked={!!pickedItems['it-2']}
-                      onChange={(e) => setPickedItems({ ...pickedItems, 'it-2': e.target.checked })}
-                      style={{ accentColor: '#1A56DB', marginTop: '3px', cursor: 'pointer' }}
-                    />
-                    <div style={{ width: '38px', height: '38px', borderRadius: '4px', overflow: 'hidden', flexShrink: 0 }}>
-                      <img src="/images/hero_tea_coffee.jpg" alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    </div>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: '12px', fontWeight: 700, color: '#0F172A' }}>Organic Ilam Green Tea 250g × 1</div>
-                      <div style={{ fontSize: '10px', color: '#64748B' }}>SKU: EP-TEA-003 • Orthodox Tea Estate</div>
-                      <div style={{ fontSize: '10px', color: '#10B981', fontWeight: 600, marginTop: '2px' }}>✔ 40 units remaining in stock</div>
-                    </div>
-                    <div style={{ fontSize: '12px', fontWeight: 700, color: '#0F172A' }}>NPR 840</div>
-                  </div>
+                  ))}
                 </div>
 
                 {/* Info Notice */}
                 <div style={{ backgroundColor: '#EFF6FF', borderRadius: '4px', padding: '8px 10px', marginTop: '10px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '10.5px', color: '#1E40AF' }}>
                   <span>ⓘ</span>
-                  <span>Both items must be checked before proceeding to the "Packed" state.</span>
+                  <span>Verify all items before proceeding to the "Packed" state.</span>
                 </div>
               </div>
 
@@ -1491,53 +1490,41 @@ export const VendorOrdersPage: React.FC = () => {
                     <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#1A56DB', marginTop: '4px', flexShrink: 0 }}></div>
                     <div style={{ flex: 1 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px' }}>
-                        <span style={{ fontWeight: 700, color: '#0F172A' }}>Assigned Nepal Can Move</span>
-                        <span style={{ color: '#64748B', fontSize: '10.5px' }}>Today, 19:43</span>
+                        <span style={{ fontWeight: 700, color: '#0F172A' }}>Order Status: {activeOrderDrawer.fulfillment_status}</span>
+                        <span style={{ color: '#64748B', fontSize: '10.5px' }}>{activeOrderDrawer.created_at}</span>
                       </div>
                       <div style={{ fontSize: '10.5px', color: '#64748B', marginTop: '1px' }}>
-                        Tracking AWB #EP1048NP165 auto-generated by Manish Sharma
+                        Order #{activeOrderDrawer.order_no} ({activeOrderDrawer.items_count} item{activeOrderDrawer.items_count > 1 ? 's' : ''})
                       </div>
                     </div>
                   </div>
 
                   {/* Event 2 */}
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
-                    <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#1A56DB', marginTop: '4px', flexShrink: 0 }}></div>
+                    <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: activeOrderDrawer.payment_status === 'Paid' ? '#10B981' : '#F59E0B', marginTop: '4px', flexShrink: 0 }}></div>
                     <div style={{ flex: 1 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px' }}>
-                        <span style={{ fontWeight: 700, color: '#0F172A' }}>Stock Allocated</span>
-                        <span style={{ color: '#64748B', fontSize: '10.5px' }}>16 Sept, 10:40</span>
+                        <span style={{ fontWeight: 700, color: '#0F172A' }}>
+                          {activeOrderDrawer.payment_status === 'Paid' ? 'Payment Settled' : 'Payment Pending'}
+                        </span>
+                        <span style={{ color: '#64748B', fontSize: '10.5px' }}>{activeOrderDrawer.created_at}</span>
                       </div>
                       <div style={{ fontSize: '10.5px', color: '#64748B', marginTop: '1px' }}>
-                        Automated reservation locked at Kathmandu Central Warehouse
+                        NPR {Number(activeOrderDrawer.total_amount || 0).toLocaleString()} via {activeOrderDrawer.payment_method}
                       </div>
                     </div>
                   </div>
 
                   {/* Event 3 */}
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
-                    <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#10B981', marginTop: '4px', flexShrink: 0 }}></div>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px' }}>
-                        <span style={{ fontWeight: 700, color: '#0F172A' }}>Payment Settled</span>
-                        <span style={{ color: '#64748B', fontSize: '10.5px' }}>16 Sept, 10:33</span>
-                      </div>
-                      <div style={{ fontSize: '10.5px', color: '#64748B', marginTop: '1px' }}>
-                        NPR 2,640 captured via eSewa digital wallet (Ref: ESW-989201)
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Event 4 */}
-                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
                     <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#1A56DB', marginTop: '4px', flexShrink: 0 }}></div>
                     <div style={{ flex: 1 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px' }}>
                         <span style={{ fontWeight: 700, color: '#0F172A' }}>Order Placed</span>
-                        <span style={{ color: '#64748B', fontSize: '10.5px' }}>16 Sept, 10:32</span>
+                        <span style={{ color: '#64748B', fontSize: '10.5px' }}>{activeOrderDrawer.created_at}</span>
                       </div>
                       <div style={{ fontSize: '10.5px', color: '#64748B', marginTop: '1px' }}>
-                        Submitted via Everest Pasal Android Mobile App by Suman Thapa
+                        Placed by {activeOrderDrawer.customer_name} ({activeOrderDrawer.customer_location})
                       </div>
                     </div>
                   </div>
@@ -1545,18 +1532,20 @@ export const VendorOrdersPage: React.FC = () => {
               </div>
 
               {/* Customer Contact Footer Card */}
-              <div style={{ backgroundColor: '#F8FAFC', borderRadius: '8px', border: '1px solid #E2E8F0', padding: '10px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div style={{ width: '32px', height: '32px', borderRadius: '6px', backgroundColor: '#E0E7FF', color: '#1E3A8A', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '11px' }}>
-                    ST
+              <div style={{ backgroundColor: '#F8FAFC', borderRadius: '8px', border: '1px solid #E2E8F0', padding: '10px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                  <div style={{ width: '32px', height: '32px', borderRadius: '6px', backgroundColor: '#E0E7FF', color: '#1E3A8A', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '11px', flexShrink: 0 }}>
+                    {(activeOrderDrawer.customer_name || 'C').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || 'C'}
                   </div>
-                  <div>
-                    <div style={{ fontSize: '12px', fontWeight: 700, color: '#0F172A' }}>Suman Thapa</div>
-                    <div style={{ fontSize: '10px', color: '#64748B' }}>123 Durbar Marg, Kathmandu, Nepal</div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '12px', fontWeight: 700, color: '#0F172A' }}>{activeOrderDrawer.customer_name}</div>
+                    <div style={{ fontSize: '10px', color: '#64748B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {activeOrderDrawer.customer_address || activeOrderDrawer.customer_location}
+                    </div>
                   </div>
                 </div>
-                <a href="tel:+9779841234567" style={{ fontSize: '11px', fontWeight: 600, color: '#1A56DB', textDecoration: 'none' }}>
-                  📞 +977 9841234567
+                <a href={`tel:${activeOrderDrawer.customer_phone}`} style={{ fontSize: '11px', fontWeight: 600, color: '#1A56DB', textDecoration: 'none', whiteSpace: 'nowrap' }}>
+                  {activeOrderDrawer.customer_phone}
                 </a>
               </div>
             </div>
@@ -1565,7 +1554,15 @@ export const VendorOrdersPage: React.FC = () => {
             <div style={{ padding: '14px 20px', borderTop: '1px solid #ECECEC', backgroundColor: '#FFFFFF', marginTop: 'auto' }}>
               <div style={{ display: 'flex', gap: '10px', marginBottom: '8px' }}>
                 <button
-                  onClick={() => alert('Order moved to Packed!')}
+                  onClick={async () => {
+                    try {
+                      await ApiClient.patch(`/api/v1/vendor/orders/${activeOrderDrawer.id}/status`, { status: 'READY_TO_SHIP' });
+                      setOrders((prev) => prev.map((o) => (o.id === activeOrderDrawer.id ? { ...o, fulfillment_status: 'Ready to ship' } : o)));
+                      setActiveOrderDrawer((prev) => (prev ? { ...prev, fulfillment_status: 'Ready to ship' } : null));
+                    } catch {
+                      alert('Failed to update order status');
+                    }
+                  }}
                   style={{
                     flex: 1,
                     backgroundColor: '#E11D48',
@@ -1582,7 +1579,7 @@ export const VendorOrdersPage: React.FC = () => {
                     gap: '6px',
                   }}
                 >
-                  <span>📦</span> Move to Packed
+                  Move to Packed
                 </button>
                 <button
                   onClick={() => setActiveOrderDrawer(null)}
