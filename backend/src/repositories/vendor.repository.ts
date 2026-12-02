@@ -1054,34 +1054,55 @@ export class VendorRepository {
     const mapOrderStatusToDispatch = (st: string) => {
       const u = (st || '').toUpperCase();
       if (['COMPLETED', 'DELIVERED'].includes(u)) return 'Delivered';
-      if (['SHIPPED', 'DISPATCHED', 'IN_TRANSIT'].includes(u)) return 'In Transit';
+      if (['SHIPPED', 'DISPATCHED', 'IN_TRANSIT'].includes(u)) return 'In transit';
       if (['READY_TO_SHIP', 'PACKED'].includes(u)) return 'Packed';
       if (['CANCELLED', 'FAILED'].includes(u)) return 'Failed Delivery';
-      return 'Ready to Dispatch';
+      return 'Packed';
     };
 
     const shipmentsFromOrders = orders.map((o: any, idx: number) => {
       const dispatchStatus = mapOrderStatusToDispatch(o.fulfillment_status);
       const isCod = (o.payment_method || '').toLowerCase().includes('cod') || (o.payment_status || '').toLowerCase() === 'pending';
+      const orderNo = o.order_no.startsWith('#') ? o.order_no : `#${o.order_no}`;
+      const carrierFull = idx % 2 === 0 ? 'Nepal Can Move (NCM)' : 'Pathao Parcel';
+      const carrierShort = idx % 2 === 0 ? 'Nepal Can Move' : 'Pathao Parcel';
+      const trackingNo = `EP-TRK-${o.order_no.replace(/[^A-Z0-9]/gi, '').slice(-6)}`;
+      const firstItem = Array.isArray(o.items) && o.items.length > 0 ? o.items[0] : null;
+      const itemTitle = firstItem
+        ? o.items.length > 1
+          ? `${firstItem.title} (+${o.items.length - 1} more)`
+          : firstItem.title
+        : `Order ${orderNo} (${o.items_count || 1} items)`;
+      const itemImage = firstItem?.image || '/images/hero_tea_coffee.jpg';
+
       return {
         id: o.id,
-        orderId: o.order_no.startsWith('#') ? o.order_no : `#${o.order_no}`,
+        orderId: orderNo,
+        order_no: orderNo,
+        title: itemTitle,
+        image: itemImage,
+        courier: carrierShort,
+        courier_full: carrierFull,
+        tracking_no: trackingNo,
+        status: dispatchStatus,
+        destination: o.customer_location || 'Kathmandu',
+        updated_at: o.date_formatted || o.created_at || 'Recent',
         customerName: o.customer_name,
         customerPhone: o.customer_phone,
         city: o.customer_location || 'Kathmandu',
         area: 'Kathmandu Valley',
         address: o.customer_address || 'Kathmandu Valley, Nepal',
         zone: 'Kathmandu Valley',
-        carrier: idx % 2 === 0 ? 'Nepal Can Move (NCM)' : 'Pathao Parcel',
-        trackingNumber: `EP-TRK-${o.order_no.replace(/[^A-Z0-9]/gi, '').slice(-6)}`,
+        carrier: carrierFull,
+        trackingNumber: trackingNo,
         dispatchStatus,
         estimatedDelivery: 'Within 24–48 hrs',
         itemsCount: o.items_count || 1,
         paymentType: isCod ? 'Cash on Delivery (COD)' : 'Prepaid',
         codAmount: isCod ? `NPR ${Number(o.total_amount).toLocaleString()}` : undefined,
         weight: '1.0 kg',
-        packingSlipPrinted: dispatchStatus !== 'Ready to Dispatch',
-        labelPrinted: dispatchStatus !== 'Ready to Dispatch',
+        packingSlipPrinted: dispatchStatus !== 'Packed',
+        labelPrinted: dispatchStatus !== 'Packed',
         items: (o.items || []).map((it: any) => ({
           name: it.title,
           sku: it.sku,
@@ -1091,8 +1112,8 @@ export class VendorRepository {
         })),
         timeline: [
           { status: 'Order Confirmed', timestamp: o.created_at, completed: true, current: false },
-          { status: 'Packed & Labeled', timestamp: dispatchStatus !== 'Ready to Dispatch' ? o.date_formatted : 'Pending', completed: dispatchStatus !== 'Ready to Dispatch', current: dispatchStatus === 'Packed' },
-          { status: 'In Transit', timestamp: ['In Transit', 'Delivered'].includes(dispatchStatus) ? o.date_formatted : 'Pending', completed: ['In Transit', 'Delivered'].includes(dispatchStatus), current: dispatchStatus === 'In Transit' },
+          { status: 'Packed & Labeled', timestamp: o.date_formatted, completed: true, current: dispatchStatus === 'Packed' },
+          { status: 'In Transit', timestamp: ['In transit', 'Delivered'].includes(dispatchStatus) ? o.date_formatted : 'Pending', completed: ['In transit', 'Delivered'].includes(dispatchStatus), current: dispatchStatus === 'In transit' },
           { status: 'Delivered', timestamp: dispatchStatus === 'Delivered' ? o.date_formatted : 'Pending', completed: dispatchStatus === 'Delivered', current: dispatchStatus === 'Delivered' },
         ],
       };

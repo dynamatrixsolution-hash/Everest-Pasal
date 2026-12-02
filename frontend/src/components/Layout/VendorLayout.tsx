@@ -29,9 +29,11 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
   const { user, logout } = useAuth();
   const { path, navigate } = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
 
   useEffect(() => {
     setMobileMenuOpen(false);
+    setProfileDropdownOpen(false);
   }, [path]);
   const [storeData, setStoreData] = useState<any>({
     name: user?.fullName ? `${user.fullName.split(' ')[0]}'s Store` : 'Vendor Store',
@@ -551,10 +553,13 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
 
       {/* Main Content Area */}
       <div className="ep-vendor-main-wrap" style={{ flex: 1, marginLeft: '230px', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-        {/* Top Header matching exact screenshot */}
+        {/* Fixed/Sticky Top Header */}
         <header
           className="ep-vendor-header"
           style={{
+            position: 'sticky',
+            top: 0,
+            zIndex: 40,
             backgroundColor: '#FFFFFF',
             padding: '16px 28px 14px 28px',
             borderBottom: '1px solid #ECECEC',
@@ -677,50 +682,163 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
               )}
             </div>
 
-            {/* Profile Avatar & Info */}
-            <div
-              style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}
-              onClick={() => logout()}
-              title="Click to logout"
-            >
-              <div
+            {/* Profile Avatar & Dropdown Menu */}
+            <div style={{ position: 'relative' }}>
+              <button
+                type="button"
+                onClick={() => setProfileDropdownOpen((prev) => !prev)}
                 style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '50%',
-                  overflow: 'hidden',
-                  backgroundColor: '#0B4EA2',
-                  color: '#FFFFFF',
-                  border: '1px solid #E2E8F0',
-                  flexShrink: 0,
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '11px',
-                  fontWeight: 700,
+                  gap: '8px',
+                  cursor: 'pointer',
+                  background: 'none',
+                  border: '1px solid transparent',
+                  borderRadius: '10px',
+                  padding: '4px 8px',
                 }}
               >
-                {user?.avatarUrl ? (
-                  <img
-                    src={user.avatarUrl}
-                    alt={userName}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                <div
+                  style={{
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '50%',
+                    overflow: 'hidden',
+                    backgroundColor: '#0B4EA2',
+                    color: '#FFFFFF',
+                    border: '1px solid #E2E8F0',
+                    flexShrink: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                  }}
+                >
+                  {user?.avatarUrl ? (
+                    <img
+                      src={user.avatarUrl}
+                      alt={userName}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                  ) : (
+                    storeInitials
+                  )}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'left', minWidth: '80px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 700, color: '#0F172A', lineHeight: '1.2' }}>
+                    {userName}
+                  </span>
+                  <span style={{ fontSize: '10.5px', color: '#64748B', lineHeight: '1.2' }}>
+                    Store Admin
+                  </span>
+                </div>
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#64748B"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  style={{ flexShrink: 0, transform: profileDropdownOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }}
+                >
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+
+              {profileDropdownOpen && (
+                <>
+                  <div
+                    onClick={() => setProfileDropdownOpen(false)}
+                    style={{ position: 'fixed', inset: 0, zIndex: 45 }}
                   />
-                ) : (
-                  storeInitials
-                )}
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'left', minWidth: '80px' }}>
-                <span style={{ fontSize: '12px', fontWeight: 700, color: '#0F172A', lineHeight: '1.2' }}>
-                  {userName}
-                </span>
-                <span style={{ fontSize: '10.5px', color: '#64748B', lineHeight: '1.2' }}>
-                  Store Admin
-                </span>
-              </div>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-                <polyline points="6 9 12 15 18 9"></polyline>
-              </svg>
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: 'calc(100% + 8px)',
+                      right: 0,
+                      width: '240px',
+                      backgroundColor: '#FFFFFF',
+                      border: '1px solid #E2E8F0',
+                      borderRadius: '12px',
+                      boxShadow: '0 10px 25px rgba(15, 23, 42, 0.12)',
+                      padding: '8px',
+                      zIndex: 50,
+                    }}
+                  >
+                    <div style={{ padding: '8px 10px 10px 10px', borderBottom: '1px solid #F1F5F9', marginBottom: '6px' }}>
+                      <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#0F172A' }}>{userName}</div>
+                      <div style={{ fontSize: '11px', color: '#64748B', marginTop: '1px' }}>{storeData.name}</div>
+                      {user?.email && (
+                        <div style={{ fontSize: '10.5px', color: '#94A3B8', marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {user.email}
+                        </div>
+                      )}
+                    </div>
+
+                    {[
+                      { label: 'My Store', to: '/vendor/store' },
+                      { label: 'Store Settings', to: '/vendor/settings' },
+                      { label: 'Team & Permissions', to: '/vendor/users-roles' },
+                      { label: 'Earnings & Payouts', to: '/vendor/finance' },
+                      { label: 'Subscription Plan', to: '/vendor/subscription' },
+                      { label: 'Help & Support', to: '/vendor/help' },
+                      { label: 'View Customer Storefront', to: '/' },
+                    ].map((item) => (
+                      <button
+                        key={item.to}
+                        type="button"
+                        onClick={() => {
+                          setProfileDropdownOpen(false);
+                          navigate(item.to);
+                        }}
+                        style={{
+                          width: '100%',
+                          textAlign: 'left',
+                          padding: '8px 10px',
+                          borderRadius: '8px',
+                          border: 'none',
+                          backgroundColor: path === item.to ? '#EFF6FF' : 'transparent',
+                          color: path === item.to ? '#1A56DB' : '#334155',
+                          fontSize: '12.5px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          display: 'block',
+                        }}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+
+                    <div style={{ borderTop: '1px solid #F1F5F9', marginTop: '6px', paddingTop: '6px' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileDropdownOpen(false);
+                          logout();
+                        }}
+                        style={{
+                          width: '100%',
+                          textAlign: 'left',
+                          padding: '8px 10px',
+                          borderRadius: '8px',
+                          border: 'none',
+                          backgroundColor: 'transparent',
+                          color: '#DC2626',
+                          fontSize: '12.5px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'block',
+                        }}
+                      >
+                        Sign Out
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </header>

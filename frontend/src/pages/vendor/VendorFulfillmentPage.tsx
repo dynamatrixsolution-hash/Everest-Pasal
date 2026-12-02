@@ -173,8 +173,20 @@ export const VendorFulfillmentPage: React.FC = () => {
         const rawShipments = res?.shipments ?? res?.data?.shipments;
         const rawMetrics = res?.metrics ?? res?.data?.metrics;
         if (Array.isArray(rawShipments)) {
-          setShipments(rawShipments);
-          setSelectedIds(rawShipments.slice(0, 3).map((s: any) => s.id));
+          const mapped: ShipmentRecord[] = rawShipments.map((s: any) => ({
+            id: s.id,
+            title: s.title || s.items?.[0]?.name || `Order ${s.order_no || s.orderId || ''}`,
+            order_no: s.order_no || s.orderId || `#${String(s.id).slice(0, 8)}`,
+            courier: s.courier || s.carrier || 'Nepal Can Move',
+            courier_full: s.courier_full || s.carrier || s.courier || 'Nepal Can Move',
+            tracking_no: s.tracking_no || s.trackingNumber || `EP-TRK-${String(s.id).slice(0, 6).toUpperCase()}`,
+            status: (s.status || s.dispatchStatus || 'Packed') as ShipmentRecord['status'],
+            destination: s.destination || s.city || 'Kathmandu',
+            updated_at: s.updated_at || s.timeline?.[0]?.timestamp || 'Recent',
+            image: s.image || s.items?.[0]?.image || '/images/hero_tea_coffee.jpg',
+          }));
+          setShipments(mapped);
+          setSelectedIds(mapped.slice(0, 3).map((s) => s.id));
         }
         if (rawMetrics) {
           setFulfillmentMetrics({
