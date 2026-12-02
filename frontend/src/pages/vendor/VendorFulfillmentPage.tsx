@@ -11,7 +11,7 @@ import { useRouter } from '../../router/index.js';
 import { ApiClient } from '../../api/client.js';
 import { Skeleton, SkeletonStatCards, SkeletonTable } from '../../components/Common/Skeleton.js';
 import { exportToPdf, exportToCsv } from '../../utils/documentExport.js';
-import { Download, Printer, FileDown } from 'lucide-react';
+import { Download, Printer, FileDown, Package, Building2, Truck, CheckCircle2 } from 'lucide-react';
 
 interface ShipmentRecord {
   id: string;
@@ -129,6 +129,11 @@ export const VendorFulfillmentPage: React.FC = () => {
   const { navigate } = useRouter();
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 3000);
+  };
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [activeMenuShipment, setActiveMenuShipment] = useState<ShipmentRecord | null>(null);
   const [menuPosition, setMenuPosition] = useState<{ top: number; right: number } | null>(null);
@@ -640,44 +645,93 @@ export const VendorFulfillmentPage: React.FC = () => {
             </span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <button
-              onClick={() => {
+              onClick={async () => {
+                if (selectedIds.length === 0) return;
+                await Promise.all(
+                  selectedIds.map((id) =>
+                    ApiClient.patch(`/api/v1/vendor/orders/${id}/status`, { status: 'READY_TO_SHIP' }).catch(() => null)
+                  )
+                );
                 setShipments((prev) => prev.map((s) => (selectedIds.includes(s.id) ? { ...s, status: 'Packed' } : s)));
+                showToast(`Marked ${selectedIds.length} shipment(s) as Packed.`);
                 setSelectedIds([]);
               }}
-              style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', padding: '6px 12px', borderRadius: '4px', fontSize: '11.5px', fontWeight: 500, color: '#0F172A', cursor: 'pointer' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', padding: '6px 12px', borderRadius: '4px', fontSize: '11.5px', fontWeight: 500, color: '#0F172A', cursor: 'pointer' }}
             >
-              Mark as packed
-            </button>
-            <button
-              onClick={() => handlePrintShippingLabel(shipments.find((s) => selectedIds.includes(s.id)))}
-              style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', padding: '6px 12px', borderRadius: '4px', fontSize: '11.5px', fontWeight: 500, color: '#0F172A', cursor: 'pointer' }}
-            >
-              Print labels
+              <Package size={13} /> Mark as packed
             </button>
             <button
               onClick={() => {
-                setShipments((prev) => prev.map((s) => (selectedIds.includes(s.id) ? { ...s, courier: 'Pathao', courier_full: 'Pathao Express Logistics' } : s)));
+                const target = shipments.find((s) => selectedIds.includes(s.id));
+                if (target) {
+                  handlePrintShippingLabel(target);
+                  showToast(`Generated shipping label for ${target.order_no}.`);
+                }
+              }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', padding: '6px 12px', borderRadius: '4px', fontSize: '11.5px', fontWeight: 500, color: '#0F172A', cursor: 'pointer' }}
+            >
+              <Printer size={13} /> Print labels
+            </button>
+            <button
+              onClick={async () => {
+                if (selectedIds.length === 0) return;
+                await Promise.all(
+                  selectedIds.map((id) => {
+                    const target = shipments.find((s) => s.id === id);
+                    return ApiClient.post('/api/v1/vendor/fulfillment/dispatch', {
+                      orderId: target?.order_no || id,
+                      courier: 'Pathao Parcel',
+                    }).catch(() => null);
+                  })
+                );
+                setShipments((prev) => prev.map((s) => (selectedIds.includes(s.id) ? { ...s, courier: 'Pathao Parcel', courier_full: 'Pathao Express Logistics' } : s)));
+                showToast(`Assigned Pathao Parcel to ${selectedIds.length} shipment(s).`);
                 setSelectedIds([]);
               }}
-              style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', padding: '6px 12px', borderRadius: '4px', fontSize: '11.5px', fontWeight: 500, color: '#0F172A', cursor: 'pointer' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', padding: '6px 12px', borderRadius: '4px', fontSize: '11.5px', fontWeight: 500, color: '#0F172A', cursor: 'pointer' }}
             >
-              Assign courier
+              <Truck size={13} /> Assign courier
             </button>
             <button
-              onClick={() => setSelectedIds([])}
-              style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', padding: '6px 12px', borderRadius: '4px', fontSize: '11.5px', fontWeight: 500, color: '#0F172A', cursor: 'pointer' }}
+              onClick={async () => {
+                if (selectedIds.length === 0) return;
+                await Promise.all(
+                  selectedIds.map((id) =>
+                    ApiClient.patch(`/api/v1/vendor/orders/${id}/status`, { status: 'SHIPPED' }).catch(() => null)
+                  )
+                );
+                setShipments((prev) => prev.map((s) => (selectedIds.includes(s.id) ? { ...s, status: 'In transit' } : s)));
+                showToast(`Pickup requested for ${selectedIds.length} shipment(s).`);
+                setSelectedIds([]);
+              }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', padding: '6px 12px', borderRadius: '4px', fontSize: '11.5px', fontWeight: 500, color: '#0F172A', cursor: 'pointer' }}
             >
-              Request pickup
+              <CheckCircle2 size={13} /> Request pickup
             </button>
             <button
-              onClick={handleExportManifestCsv}
-              style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', padding: '6px 12px', borderRadius: '4px', fontSize: '11.5px', fontWeight: 500, color: '#0F172A', cursor: 'pointer' }}
+              onClick={() => {
+                const selectedRows = shipments.filter((s) => selectedIds.includes(s.id));
+                const exportRows = selectedRows.length > 0 ? selectedRows : shipments;
+                exportToCsv({
+                  filename: `Shipping_Manifest_${new Date().toISOString().slice(0, 10)}.csv`,
+                  title: 'Everest Pasal - Merchant Shipping Manifest & Courier Dispatch',
+                  headers: ['Order No', 'Product Description', 'Courier Partner', 'Tracking No', 'Destination', 'Status', 'Updated At'],
+                  rows: exportRows.map((s) => [s.order_no, s.title, s.courier_full || s.courier, s.tracking_no, s.destination, s.status, s.updated_at]),
+                });
+                showToast(`Exported ${exportRows.length} shipment(s) to CSV manifest.`);
+              }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', padding: '6px 12px', borderRadius: '4px', fontSize: '11.5px', fontWeight: 500, color: '#0F172A', cursor: 'pointer' }}
             >
-              Export manifest
+              <Download size={13} /> Export manifest
             </button>
           </div>
+          {toastMsg && (
+            <div style={{ width: '100%', marginTop: '8px', padding: '8px 12px', borderRadius: '6px', backgroundColor: '#DCFCE7', color: '#15803D', fontSize: '12px', fontWeight: 600 }}>
+              {toastMsg}
+            </div>
+          )}
         </div>
       )}
 
@@ -1153,7 +1207,7 @@ export const VendorFulfillmentPage: React.FC = () => {
                 {/* Courier & service */}
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#0F172A', marginBottom: '8px' }}>
-                    <span>📦</span> Courier & service
+                    <Package size={14} color="#0F172A" /> Courier &amp; service
                   </div>
 
                   <div style={{ marginBottom: '8px' }}>
@@ -1201,7 +1255,7 @@ export const VendorFulfillmentPage: React.FC = () => {
                 {/* Pickup & warehouse */}
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#0F172A', marginBottom: '8px' }}>
-                    <span>🏢</span> Pickup & warehouse
+                    <Building2 size={14} color="#0F172A" /> Pickup &amp; warehouse
                   </div>
 
                   <div style={{ marginBottom: '8px' }}>
@@ -1256,7 +1310,7 @@ export const VendorFulfillmentPage: React.FC = () => {
                 {/* Package details */}
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#0F172A', marginBottom: '8px' }}>
-                    <span>📦</span> Package details
+                    <Package size={14} color="#0F172A" /> Package details
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
