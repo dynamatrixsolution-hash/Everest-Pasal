@@ -880,7 +880,7 @@ export class VendorRepository {
         COALESCE(mo.discount_amount, 0)::numeric as discount,
         COALESCE((
           SELECT pr.provider_name
-          FROM ep_payment.tb_ep_payment_tx_payment_intent_master pi
+          FROM ep_payment.tb_ep_payment_intent_payment_intent_master pi
           JOIN ep_payment.tb_ep_payment_provider_provider_master pr ON pr.id = pi.provider_id
           WHERE pi.order_id = o.id AND pi.active = true
           ORDER BY pi.created_at DESC
@@ -4113,7 +4113,7 @@ export class VendorRepository {
           COALESCE(NULLIF(TRIM(CONCAT_WS(', ', NULLIF(addr.city_name, ''), NULLIF(addr.province_name, ''))), ''), 'Kathmandu, Bagmati') as buyer_location,
           COALESCE((
             SELECT pr.provider_name
-            FROM ep_payment.tb_ep_payment_tx_payment_intent_master pi
+            FROM ep_payment.tb_ep_payment_intent_payment_intent_master pi
             JOIN ep_payment.tb_ep_payment_provider_provider_master pr ON pr.id = pi.provider_id
             WHERE pi.order_id = o.id AND pi.active = true
             ORDER BY pi.created_at DESC
