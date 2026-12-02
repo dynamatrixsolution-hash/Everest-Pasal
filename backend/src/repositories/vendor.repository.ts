@@ -176,11 +176,11 @@ export class VendorRepository {
       `SELECT 
         count(*)::int as total_orders, 
         COALESCE(SUM(total_amount), 0)::numeric as total_revenue,
-        COUNT(CASE WHEN status IN ('NEW', 'PENDING', 'AWAITING_CONFIRMATION') THEN 1 END)::int as pending_orders,
-        COUNT(CASE WHEN status IN ('PROCESSING', 'PREPARING') THEN 1 END)::int as processing_orders,
-        COUNT(CASE WHEN status IN ('READY_TO_SHIP', 'DISPATCHED') THEN 1 END)::int as ready_to_ship_orders,
-        COUNT(CASE WHEN status = 'COMPLETED' OR status = 'DELIVERED' THEN 1 END)::int as completed_orders,
-        COUNT(CASE WHEN status = 'CANCELLED' THEN 1 END)::int as cancelled_orders
+        COUNT(CASE WHEN UPPER(status) IN ('NEW', 'PENDING', 'AWAITING_CONFIRMATION', 'PENDING_PAYMENT', 'CONFIRMED', 'PAYMENT_CONFIRMED') THEN 1 END)::int as pending_orders,
+        COUNT(CASE WHEN UPPER(status) IN ('PROCESSING', 'PREPARING') THEN 1 END)::int as processing_orders,
+        COUNT(CASE WHEN UPPER(status) IN ('READY_TO_SHIP', 'PACKED', 'DISPATCHED', 'SHIPPED') THEN 1 END)::int as ready_to_ship_orders,
+        COUNT(CASE WHEN UPPER(status) IN ('COMPLETED', 'DELIVERED') THEN 1 END)::int as completed_orders,
+        COUNT(CASE WHEN UPPER(status) IN ('CANCELLED', 'CANCELED') THEN 1 END)::int as cancelled_orders
        FROM ep_commerce.tb_ep_commerce_ord_merchant_order_master
        WHERE company_code = $1 AND merchant_id = $2::uuid AND active = true;`,
       [this.companyCode, merchantId]
@@ -238,19 +238,38 @@ export class VendorRepository {
       };
     });
 
-    // 5. Recent Orders strictly for merchantId
+    // 5. Recent Orders strictly for merchantId (with real customer & primary product details)
     const recentOrders = await query<any>(
       `SELECT 
         mo.id,
         COALESCE(o.order_no, mo.merchant_order_no) as order_no,
-        COALESCE(u.display_name, 'Customer') as customer_name,
+        COALESCE(NULLIF(TRIM(addr.recipient_name), ''), NULLIF(TRIM(u.display_name), ''), NULLIF(TRIM(CONCAT(c.first_name, ' ', c.last_name)), ''), 'Customer') as customer_name,
         mo.total_amount::numeric as total_amount,
         mo.status,
-        mo.created_at,
-        COALESCE((SELECT count(*)::int FROM ep_commerce.tb_ep_commerce_ord_order_item_detail WHERE merchant_order_id = mo.id), 1) as items_count
+        TO_CHAR(mo.created_at, 'Mon DD, YYYY') as created_at,
+        COALESCE((SELECT SUM(quantity)::int FROM ep_commerce.tb_ep_commerce_ord_order_item_detail WHERE merchant_order_id = mo.id AND active = true), 1) as items_count,
+        COALESCE((
+          SELECT product_name_snapshot
+          FROM ep_commerce.tb_ep_commerce_ord_order_item_detail
+          WHERE merchant_order_id = mo.id AND active = true
+          ORDER BY created_at ASC
+          LIMIT 1
+        ), 'Store Product') as product_name,
+        COALESCE((
+          SELECT med.media_url
+          FROM ep_commerce.tb_ep_commerce_ord_order_item_detail oi
+          JOIN ep_merchant.tb_ep_merchant_prd_listing_variant_master lv ON lv.id = oi.listing_variant_id
+          JOIN ep_catalog.tb_ep_catalog_prd_product_variant_master pv ON pv.id = lv.variant_id
+          JOIN ep_catalog.tb_ep_catalog_media_product_media_detail med ON med.product_id = pv.product_id AND med.active = true
+          WHERE oi.merchant_order_id = mo.id AND oi.active = true
+          ORDER BY med.is_primary DESC, med.sort_order ASC
+          LIMIT 1
+        ), '/images/hero_tea_coffee.jpg') as product_image
        FROM ep_commerce.tb_ep_commerce_ord_merchant_order_master mo
        LEFT JOIN ep_commerce.tb_ep_commerce_ord_order_master o ON o.id = mo.order_id
-       LEFT JOIN ep_identity.tb_ep_identity_user_user_master u ON u.id = o.customer_id
+       LEFT JOIN ep_customer.tb_ep_customer_profile_customer_master c ON c.id = o.customer_id
+       LEFT JOIN ep_identity.tb_ep_identity_user_user_master u ON u.id = COALESCE(c.user_id, o.customer_id)
+       LEFT JOIN ep_commerce.tb_ep_commerce_ord_order_address_snapshot addr ON addr.order_id = o.id AND addr.address_type = 'SHIPPING' AND addr.active = true
        WHERE mo.company_code = $1 AND mo.merchant_id = $2::uuid AND mo.active = true
        ORDER BY mo.created_at DESC
        LIMIT 5;`,

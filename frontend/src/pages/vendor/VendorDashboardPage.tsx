@@ -67,6 +67,8 @@ interface DashboardData {
     order_no: string;
     customer_name: string;
     items_count: number;
+    product_name?: string;
+    product_image?: string;
     total_amount: number;
     status: string;
     created_at: string;
@@ -830,8 +832,24 @@ export const VendorDashboardPage: React.FC<{ onNavigate?: (dest: string) => void
                       <td style={{ padding: '10px 8px 10px 0', fontWeight: 500, color: '#1E293B' }}>
                         {o.customer_name}
                       </td>
-                      <td style={{ padding: '10px 8px 10px 0', color: '#64748B' }}>
-                        {o.items_count} item{o.items_count > 1 ? 's' : ''}
+                      <td style={{ padding: '10px 8px 10px 0', color: '#0F172A' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          {o.product_image && (
+                            <img
+                              src={o.product_image}
+                              alt={o.product_name || 'Ordered product'}
+                              style={{ width: '28px', height: '28px', borderRadius: '5px', objectFit: 'cover', border: '1px solid #E2E8F0', flexShrink: 0 }}
+                            />
+                          )}
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: '12px', fontWeight: 600, color: '#0F172A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '150px' }}>
+                              {o.product_name || `${o.items_count} item${o.items_count > 1 ? 's' : ''}`}
+                            </div>
+                            <div style={{ fontSize: '10.5px', color: '#64748B' }}>
+                              {o.items_count} item{o.items_count > 1 ? 's' : ''}
+                            </div>
+                          </div>
+                        </div>
                       </td>
                       <td style={{ padding: '10px 8px 10px 0', fontWeight: 600, color: '#0F172A' }}>
                         {fmtNPR(Number(o.total_amount))}
