@@ -407,12 +407,12 @@ export const VendorInventoryPage: React.FC = () => {
       const next = prev.map((item) =>
         item.id === adjustModalItem.id
           ? {
-              ...item,
-              available_units: newAvailable,
-              total_units: newAvailable + item.reserved_units,
-              status: newStatus,
-              updated_at: 'Just now',
-            }
+            ...item,
+            available_units: newAvailable,
+            total_units: newAvailable + item.reserved_units,
+            status: newStatus,
+            updated_at: 'Just now',
+          }
           : item
       );
       const totalUnits = next.reduce((s, it) => s + Number(it.total_units || 0), 0);
@@ -432,11 +432,11 @@ export const VendorInventoryPage: React.FC = () => {
       setSelectedDrawerItem((prev) =>
         prev
           ? {
-              ...prev,
-              available_units: newAvailable,
-              total_units: newAvailable + prev.reserved_units,
-              status: newStatus,
-            }
+            ...prev,
+            available_units: newAvailable,
+            total_units: newAvailable + prev.reserved_units,
+            status: newStatus,
+          }
           : null
       );
     }
@@ -545,25 +545,6 @@ export const VendorInventoryPage: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          {/* Demo toggle button to preview Empty State view easily */}
-          <button
-            onClick={() => setShowEmptyStateDemo((prev) => !prev)}
-            style={{
-              backgroundColor: showEmptyStateDemo ? '#FEE2E2' : '#F1F5F9',
-              color: showEmptyStateDemo ? '#DC2626' : '#475569',
-              border: '1px solid #E2E8F0',
-              padding: '8px 14px',
-              borderRadius: '8px',
-              fontSize: '12px',
-              fontWeight: 600,
-              cursor: 'pointer',
-              transition: 'all 0.15s',
-            }}
-            title="Toggle between Empty State and Inventory Main View"
-          >
-            {showEmptyStateDemo ? 'Show Inventory View' : 'Preview Empty State'}
-          </button>
-
           {!showEmptyStateDemo && (
             <>
               <button
@@ -1100,7 +1081,7 @@ export const VendorInventoryPage: React.FC = () => {
                         <input
                           type="checkbox"
                           checked={isChecked}
-                          onChange={() => {}}
+                          onChange={() => { }}
                           style={{ cursor: 'pointer', accentColor: '#2563EB', width: '16px', height: '16px' }}
                         />
                       </td>
@@ -2068,8 +2049,8 @@ export const VendorInventoryPage: React.FC = () => {
                 {adjustType === 'Add stock'
                   ? `+${adjustQty} units`
                   : adjustType === 'Remove stock'
-                  ? `-${adjustQty} units`
-                  : `${calculatePreviewStock()} units`}
+                    ? `-${adjustQty} units`
+                    : `${calculatePreviewStock()} units`}
               </div>
             </div>
 

@@ -434,12 +434,23 @@ export class VendorRepository {
         'Standard' as variants_label,
         TO_CHAR(l.updated_at, 'Mon DD, YYYY') as updated_at,
         COALESCE(med.media_url, 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=400&auto=format&fit=crop&q=80') as image,
+        COALESCE(
+          ARRAY(
+            SELECT m.media_url
+            FROM ep_catalog.tb_ep_catalog_media_product_media_detail m
+            WHERE m.product_id = p.id AND m.active = true
+            ORDER BY m.is_primary DESC, m.sort_order ASC
+          ),
+          ARRAY[]::text[]
+        ) as media_urls,
+        flag.setting_value as flags_json,
         p.description
       FROM ep_merchant.tb_ep_merchant_prd_listing_master l
       JOIN ep_catalog.tb_ep_catalog_prd_product_master p ON p.id = l.product_id
       LEFT JOIN ep_catalog.tb_ep_catalog_cat_category_master c ON c.id = p.category_id
       LEFT JOIN ep_catalog.tb_ep_catalog_brand_brand_master b ON b.id = p.brand_id
-      LEFT JOIN ep_catalog.tb_ep_catalog_media_product_media_detail med ON med.product_id = p.id AND med.is_primary = true
+      LEFT JOIN ep_catalog.tb_ep_catalog_media_product_media_detail med ON med.product_id = p.id AND med.is_primary = true AND med.active = true
+      LEFT JOIN ep_system.tb_ep_system_company_setting_master flag ON flag.company_code = l.company_code AND flag.setting_group = 'PRODUCT_FLAGS' AND flag.setting_key = p.id::text AND flag.active = true
       LEFT JOIN ep_merchant.tb_ep_merchant_prd_listing_variant_master lv ON lv.listing_id = l.id
       LEFT JOIN ep_pricing.tb_ep_pricing_price_product_price_detail pr ON pr.listing_variant_id = lv.id
       WHERE l.company_code = $1 AND l.merchant_id = $2::uuid AND l.active = true
@@ -453,6 +464,15 @@ export class VendorRepository {
         VendorRepository.stockStore.get(`${merchantId}:${p.id}`);
       const stockUnits = memStock !== undefined ? memStock : Number(p.db_stock_units ?? 50);
       const stockStatus = stockUnits <= 0 ? 'OUT_OF_STOCK' : stockUnits <= 10 ? 'LOW_STOCK' : 'IN_STOCK';
+      const mediaUrls = Array.isArray(p.media_urls) && p.media_urls.length > 0 ? p.media_urls.filter(Boolean) : [p.image];
+      let isAuthenticNepal = false;
+      if (p.flags_json) {
+        try {
+          isAuthenticNepal = Boolean(JSON.parse(p.flags_json)?.isAuthenticNepal);
+        } catch {
+          isAuthenticNepal = false;
+        }
+      }
       return {
         ...p,
         price: Number(p.price),
@@ -462,7 +482,9 @@ export class VendorRepository {
         stock_status: stockStatus,
         sales_count: Number(p.sales_count || 0),
         revenue: Number(p.revenue || 0),
-        images: [p.image],
+        image: mediaUrls[0] || p.image,
+        images: mediaUrls,
+        isAuthenticNepal,
       };
     });
 
@@ -571,16 +593,40 @@ export class VendorRepository {
     );
     const variantId = vRows[0].id;
 
-    // 4. Media
-    const mediaUrl = data.imageUrl || 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=400&auto=format&fit=crop&q=80';
+    // 4. Media (support multiple images)
+    const rawImages: string[] = Array.isArray(data.images)
+      ? data.images.filter((u: any) => typeof u === 'string' && u.trim())
+      : [];
+    if (rawImages.length === 0 && data.imageUrl && String(data.imageUrl).trim()) {
+      rawImages.push(String(data.imageUrl).trim());
+    }
+    if (rawImages.length === 0) {
+      rawImages.push('https://images.unsplash.com/photo-1586201375761-83865001e31c?w=400&auto=format&fit=crop&q=80');
+    }
+    const mediaUrl = rawImages[0];
+    for (let idx = 0; idx < rawImages.length; idx++) {
+      await execute(
+        `INSERT INTO ep_catalog.tb_ep_catalog_media_product_media_detail (
+          id, company_code, product_id, variant_id, media_type, media_url, is_primary, sort_order, active, publish
+        ) VALUES (
+          gen_random_uuid(), $1, $2::uuid, $3::uuid, 'IMAGE', $4, $5, $6, true, $7
+        );`,
+        [this.companyCode, productId, variantId, rawImages[idx], idx === 0, idx + 1, isPublish]
+      );
+    }
+
+    // 4b. Persist Authentic Nepal flag if provided
+    const isAuthenticNepal = Boolean(data.isAuthenticNepal);
     await execute(
-      `INSERT INTO ep_catalog.tb_ep_catalog_media_product_media_detail (
-        id, company_code, product_id, variant_id, media_type, media_url, is_primary, sort_order, active, publish
+      `INSERT INTO ep_system.tb_ep_system_company_setting_master (
+        id, company_code, setting_group, setting_key, setting_value, active, publish
       ) VALUES (
-        gen_random_uuid(), $1, $2::uuid, $3::uuid, 'IMAGE', $4, true, 1, true, $5
-      );`,
-      [this.companyCode, productId, variantId, mediaUrl, isPublish]
-    );
+        gen_random_uuid(), $1, 'PRODUCT_FLAGS', $2, $3, true, true
+      )
+      ON CONFLICT (company_code, setting_group, setting_key)
+      DO UPDATE SET setting_value = EXCLUDED.setting_value, active = true, updated_at = clock_timestamp();`,
+      [this.companyCode, productId, JSON.stringify({ isAuthenticNepal })]
+    ).catch(() => null);
 
     // 5. Merchant store lookup or creation
     let storeRows = await query<any>(
@@ -656,11 +702,129 @@ export class VendorRepository {
       status: isPublish ? 'Published' : 'Draft',
       approval_status: approvalStatus,
       image: mediaUrl,
-      images: [mediaUrl],
+      images: rawImages,
+      isAuthenticNepal,
       stock_units: initialStock,
       stock_status: initialStock <= 0 ? 'OUT_OF_STOCK' : initialStock <= 10 ? 'LOW_STOCK' : 'IN_STOCK',
       updated_at: 'Just now',
     };
+  }
+
+  async updateProductListing(merchantId: string, productId: string, data: any): Promise<any> {
+    const existingRows = await query<any>(
+      `SELECT l.id as listing_id, p.id as product_id, lv.id as listing_variant_id, lv.variant_id
+       FROM ep_merchant.tb_ep_merchant_prd_listing_master l
+       JOIN ep_catalog.tb_ep_catalog_prd_product_master p ON p.id = l.product_id
+       LEFT JOIN ep_merchant.tb_ep_merchant_prd_listing_variant_master lv ON lv.listing_id = l.id
+       WHERE l.company_code = $1 AND l.merchant_id = $2::uuid AND (l.id = $3::uuid OR l.product_id = $3::uuid) AND l.active = true
+       LIMIT 1;`,
+      [this.companyCode, merchantId, productId]
+    );
+    if (!existingRows[0]) {
+      throw new Error('Product listing not found');
+    }
+    const { listing_id: listingId, product_id: resolvedProductId, listing_variant_id: listingVariantId, variant_id: variantId } = existingRows[0];
+
+    let categoryId: string | null = null;
+    if (data.category) {
+      const matchCat = await query<any>(
+        `SELECT id FROM ep_catalog.tb_ep_catalog_cat_category_master
+         WHERE company_code = $1 AND (category_name ILIKE $2 OR slug ILIKE $2 OR category_code ILIKE $2) LIMIT 1;`,
+        [this.companyCode, `%${data.category}%`]
+      );
+      categoryId = matchCat[0]?.id || null;
+    }
+
+    const isPublish = data.publish !== undefined ? Boolean(data.publish) : undefined;
+    const approvalStatus = isPublish === undefined ? undefined : isPublish ? 'APPROVED' : 'DRAFT';
+
+    await execute(
+      `UPDATE ep_catalog.tb_ep_catalog_prd_product_master
+       SET product_name = COALESCE($1, product_name),
+           description = COALESCE($2, description),
+           category_id = COALESCE($3::uuid, category_id),
+           publish = COALESCE($4, publish),
+           approval_status = COALESCE($5, approval_status),
+           updated_at = clock_timestamp()
+       WHERE company_code = $6 AND id = $7::uuid;`,
+      [data.title ?? null, data.description ?? null, categoryId, isPublish ?? null, approvalStatus ?? null, this.companyCode, resolvedProductId]
+    );
+
+    await execute(
+      `UPDATE ep_merchant.tb_ep_merchant_prd_listing_master
+       SET publish = COALESCE($1, publish),
+           approval_status = COALESCE($2, approval_status),
+           updated_at = clock_timestamp()
+       WHERE company_code = $3 AND id = $4::uuid;`,
+      [isPublish ?? null, approvalStatus ?? null, this.companyCode, listingId]
+    );
+
+    if (data.sku && listingVariantId) {
+      await execute(
+        `UPDATE ep_merchant.tb_ep_merchant_prd_listing_variant_master
+         SET seller_sku = $1, updated_at = clock_timestamp()
+         WHERE id = $2::uuid;`,
+        [data.sku, listingVariantId]
+      );
+    }
+
+    if (data.price !== undefined && listingVariantId) {
+      const price = Number(data.price) || 0;
+      const salePrice = data.salePrice ? Number(data.salePrice) : price;
+      const listPrice = data.salePrice ? price : price;
+      await execute(
+        `UPDATE ep_pricing.tb_ep_pricing_price_product_price_detail
+         SET list_price = $1, sale_price = $2, updated_at = clock_timestamp()
+         WHERE listing_variant_id = $3::uuid;`,
+        [listPrice, salePrice, listingVariantId]
+      );
+    }
+
+    if (data.stock !== undefined) {
+      const stockNum = Math.max(0, Number(data.stock) || 0);
+      VendorRepository.stockStore.set(`${merchantId}:${listingId}`, stockNum);
+      VendorRepository.stockStore.set(`${merchantId}:${resolvedProductId}`, stockNum);
+    }
+
+    const rawImages: string[] = Array.isArray(data.images)
+      ? data.images.filter((u: any) => typeof u === 'string' && u.trim())
+      : data.imageUrl
+        ? [String(data.imageUrl).trim()]
+        : [];
+    if (rawImages.length > 0) {
+      await execute(
+        `UPDATE ep_catalog.tb_ep_catalog_media_product_media_detail
+         SET active = false, updated_at = clock_timestamp()
+         WHERE company_code = $1 AND product_id = $2::uuid;`,
+        [this.companyCode, resolvedProductId]
+      );
+      for (let idx = 0; idx < rawImages.length; idx++) {
+        await execute(
+          `INSERT INTO ep_catalog.tb_ep_catalog_media_product_media_detail (
+            id, company_code, product_id, variant_id, media_type, media_url, is_primary, sort_order, active, publish
+          ) VALUES (
+            gen_random_uuid(), $1, $2::uuid, $3::uuid, 'IMAGE', $4, $5, $6, true, true
+          );`,
+          [this.companyCode, resolvedProductId, variantId, rawImages[idx], idx === 0, idx + 1]
+        );
+      }
+    }
+
+    if (data.isAuthenticNepal !== undefined) {
+      await execute(
+        `INSERT INTO ep_system.tb_ep_system_company_setting_master (
+          id, company_code, setting_group, setting_key, setting_value, active, publish
+        ) VALUES (
+          gen_random_uuid(), $1, 'PRODUCT_FLAGS', $2, $3, true, true
+        )
+        ON CONFLICT (company_code, setting_group, setting_key)
+        DO UPDATE SET setting_value = EXCLUDED.setting_value, active = true, updated_at = clock_timestamp();`,
+        [this.companyCode, resolvedProductId, JSON.stringify({ isAuthenticNepal: Boolean(data.isAuthenticNepal) })]
+      ).catch(() => null);
+    }
+
+    const updatedList = await this.getVendorProducts(merchantId, { pageSize: 200 });
+    return updatedList.products.find((p: any) => p.id === resolvedProductId || p.listing_id === listingId) || { id: resolvedProductId, listing_id: listingId };
   }
 
   async deleteProductListing(merchantId: string, productId: string): Promise<boolean> {
@@ -683,51 +847,100 @@ export class VendorRepository {
       `SELECT 
         mo.id,
         COALESCE(o.order_no, mo.merchant_order_no) as order_no,
-        COALESCE(u.display_name, 'Customer') as customer_name,
-        'Kathmandu' as customer_location,
-        COALESCE(u.mobile_no, '+977 9841000000') as customer_phone,
+        COALESCE(NULLIF(TRIM(addr.recipient_name), ''), NULLIF(TRIM(u.display_name), ''), NULLIF(TRIM(CONCAT(c.first_name, ' ', c.last_name)), ''), 'Customer') as customer_name,
+        COALESCE(NULLIF(TRIM(addr.city_name), ''), 'Kathmandu') as customer_location,
+        COALESCE(NULLIF(TRIM(addr.recipient_phone), ''), u.mobile_no, '+977 9841000000') as customer_phone,
         COALESCE(u.email, 'customer@everestpasal.com') as customer_email,
-        'Kathmandu Valley, Nepal' as customer_address,
+        COALESCE(
+          NULLIF(TRIM(CONCAT_WS(', ', NULLIF(addr.address_line1, ''), NULLIF(addr.city_name, ''), NULLIF(addr.province_name, ''))), ''),
+          'Kathmandu Valley, Nepal'
+        ) as customer_address,
         mo.total_amount::numeric as total_amount,
         mo.subtotal_amount::numeric as subtotal,
-        150 as delivery_fee,
-        0 as discount,
-        'eSewa' as payment_method,
-        COALESCE(o.payment_status, 'Paid') as payment_status,
-        mo.status as fulfillment_status,
+        COALESCE(o.shipping_amount, 0)::numeric as delivery_fee,
+        COALESCE(mo.discount_amount, 0)::numeric as discount,
+        COALESCE((
+          SELECT pr.provider_name
+          FROM ep_payment.tb_ep_payment_tx_payment_intent_master pi
+          JOIN ep_payment.tb_ep_payment_provider_provider_master pr ON pr.id = pi.provider_id
+          WHERE pi.order_id = o.id AND pi.active = true
+          ORDER BY pi.created_at DESC
+          LIMIT 1
+        ), 'COD') as payment_method,
+        COALESCE(o.payment_status, 'PENDING') as raw_payment_status,
+        mo.status as raw_fulfillment_status,
         TO_CHAR(mo.created_at, 'Mon DD, YYYY HH12:MI AM') as created_at,
         TO_CHAR(mo.created_at, 'Mon DD, YYYY') as date_formatted
        FROM ep_commerce.tb_ep_commerce_ord_merchant_order_master mo
        LEFT JOIN ep_commerce.tb_ep_commerce_ord_order_master o ON o.id = mo.order_id
-       LEFT JOIN ep_identity.tb_ep_identity_user_user_master u ON u.id = o.customer_id
+       LEFT JOIN ep_customer.tb_ep_customer_profile_customer_master c ON c.id = o.customer_id
+       LEFT JOIN ep_identity.tb_ep_identity_user_user_master u ON u.id = COALESCE(c.user_id, o.customer_id)
+       LEFT JOIN ep_commerce.tb_ep_commerce_ord_order_address_snapshot addr ON addr.order_id = o.id AND addr.address_type = 'SHIPPING' AND addr.active = true
        WHERE mo.company_code = $1 AND mo.merchant_id = $2::uuid AND mo.active = true
        ORDER BY mo.created_at DESC;`,
       [this.companyCode, merchantId]
     );
+
+    const normalizeFulfillment = (raw: string): string => {
+      const s = String(raw || 'NEW').toUpperCase();
+      if (['NEW', 'PENDING', 'AWAITING_CONFIRMATION', 'CONFIRMED'].includes(s)) return 'New';
+      if (['PROCESSING', 'PREPARING'].includes(s)) return 'Processing';
+      if (['READY_TO_SHIP', 'PACKED'].includes(s)) return 'Ready to ship';
+      if (['SHIPPED', 'DISPATCHED', 'IN_TRANSIT'].includes(s)) return 'Shipped';
+      if (['DELIVERED', 'COMPLETED'].includes(s)) return 'Delivered';
+      if (['CANCELLED', 'CANCELED'].includes(s)) return 'Cancelled';
+      if (['RETURNED', 'RETURN_REQUESTED', 'REFUNDED'].includes(s)) return 'Returned';
+      return 'New';
+    };
+
+    const normalizePayment = (raw: string): string => {
+      const s = String(raw || 'PENDING').toUpperCase();
+      if (['PAID', 'CAPTURED', 'SETTLED', 'COMPLETED'].includes(s)) return 'Paid';
+      if (['REFUNDED'].includes(s)) return 'Refunded';
+      if (['FAILED'].includes(s)) return 'Failed';
+      return 'Pending';
+    };
 
     // Fetch order items for each merchant order
     const ordersWithItems = await Promise.all(
       ordersRows.map(async (o: any) => {
         const items = await query<any>(
           `SELECT 
-            id,
-            product_name_snapshot as title,
-            sku_snapshot as sku,
-            quantity::int as qty,
-            unit_price::numeric as price,
-            line_total::numeric as total,
-            'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=100&auto=format&fit=crop&q=80' as image
-           FROM ep_commerce.tb_ep_commerce_ord_order_item_detail
-           WHERE merchant_order_id = $1::uuid AND active = true;`,
+            oi.id,
+            oi.product_name_snapshot as title,
+            oi.sku_snapshot as sku,
+            oi.quantity::int as qty,
+            oi.unit_price::numeric as price,
+            oi.line_total::numeric as total,
+            COALESCE(
+              (
+                SELECT med.media_url
+                FROM ep_merchant.tb_ep_merchant_prd_listing_variant_master lv
+                JOIN ep_catalog.tb_ep_catalog_prd_product_variant_master pv ON pv.id = lv.variant_id
+                JOIN ep_catalog.tb_ep_catalog_media_product_media_detail med ON med.product_id = pv.product_id AND med.active = true
+                WHERE lv.id = oi.listing_variant_id
+                ORDER BY med.is_primary DESC, med.sort_order ASC
+                LIMIT 1
+              ),
+              '/images/hero_tea_coffee.jpg'
+            ) as image
+           FROM ep_commerce.tb_ep_commerce_ord_order_item_detail oi
+           WHERE oi.merchant_order_id = $1::uuid AND oi.active = true;`,
           [o.id]
         );
 
-        const st = (o.fulfillment_status || 'NEW').toUpperCase();
+        const st = (o.raw_fulfillment_status || 'NEW').toUpperCase();
+        const fulfillment_status = normalizeFulfillment(o.raw_fulfillment_status);
+        const payment_status = normalizePayment(o.raw_payment_status);
         return {
           ...o,
+          fulfillment_status,
+          payment_status,
+          delivery_fee: Number(o.delivery_fee || 0),
+          discount: Number(o.discount || 0),
           total_amount: Number(o.total_amount),
           subtotal: Number(o.subtotal),
-          items_count: Math.max(1, items.length),
+          items_count: Math.max(1, items.reduce((acc: number, it: any) => acc + Number(it.qty || 1), 0)),
           items: items.map((it: any) => ({
             ...it,
             qty: Number(it.qty),
@@ -736,7 +949,7 @@ export class VendorRepository {
           })),
           timeline: [
             { title: 'Order placed', time: o.date_formatted, completed: true },
-            { title: 'Payment confirmed', time: o.date_formatted, completed: true },
+            { title: 'Payment confirmed', time: payment_status === 'Paid' ? o.date_formatted : 'Pending', completed: payment_status === 'Paid' },
             { title: 'Processing', time: !['NEW', 'PENDING'].includes(st) ? o.date_formatted : 'Pending', completed: !['NEW', 'PENDING'].includes(st) },
             { title: 'Completed', time: ['COMPLETED', 'DELIVERED'].includes(st) ? o.date_formatted : 'Pending', completed: ['COMPLETED', 'DELIVERED'].includes(st) },
           ],
@@ -1863,6 +2076,8 @@ export class VendorRepository {
     let dbProductsCount = 0;
     let dbOrdersCount = 0;
     let dbReviewsCount = 0;
+    let dbAvgRating = 0;
+    let dbBranding: any = null;
     try {
       const listingCountRows = await query<any>(
         `SELECT count(*)::int as count FROM ep_merchant.tb_ep_merchant_prd_listing_master WHERE merchant_id = $1::uuid AND active = true;`,
@@ -1872,14 +2087,37 @@ export class VendorRepository {
         `SELECT count(*)::int as count FROM ep_commerce.tb_ep_commerce_ord_merchant_order_master WHERE merchant_id = $1::uuid AND active = true;`,
         [merchantId]
       );
+      const reviewStatsRows = await query<any>(
+        `SELECT COUNT(DISTINCT r.id)::int as count, COALESCE(AVG(r.rating), 0)::numeric as avg_rating
+         FROM ep_catalog.tb_ep_catalog_review_product_review_master r
+         JOIN ep_merchant.tb_ep_merchant_prd_listing_master l ON l.product_id = r.product_id AND l.merchant_id = $1::uuid AND l.active = true
+         WHERE r.company_code = $2 AND r.active = true;`,
+        [merchantId, this.companyCode]
+      );
+      const brandingRows = await query<{ setting_value: string }>(
+        `SELECT setting_value FROM ep_system.tb_ep_system_company_setting_master
+         WHERE company_code = $1 AND setting_group = 'STORE_BRANDING' AND setting_key = $2 AND active = true LIMIT 1;`,
+        [this.companyCode, merchantId]
+      );
+      if (brandingRows[0]?.setting_value) {
+        try {
+          dbBranding = JSON.parse(brandingRows[0].setting_value);
+        } catch {
+          dbBranding = null;
+        }
+      }
       dbProductsCount = listingCountRows[0]?.count || 0;
       dbOrdersCount = orderCountRows[0]?.count || 0;
+      dbReviewsCount = reviewStatsRows[0]?.count || 0;
+      dbAvgRating = Number(reviewStatsRows[0]?.avg_rating || 0);
     } catch {
       dbProductsCount = 0;
       dbOrdersCount = 0;
+      dbReviewsCount = 0;
     }
 
     const saved = VendorRepository.storeConfigStore.get(merchantId) || {};
+    const mergedBranding = { ...(dbBranding || {}), ...(saved.branding || {}) };
 
     const rawName = saved.profile?.storeName || storeInfo.store_name || storeInfo.merchant_name;
     const storeName = rawName || 'Manish Electronics';
@@ -1890,9 +2128,9 @@ export class VendorRepository {
       ? new Date(storeInfo.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
       : 'March 2025');
 
-    const productsListed = dbConnected && dbProductsCount > 0 ? dbProductsCount : 156;
-    const totalOrders = dbConnected && dbOrdersCount > 0 ? dbOrdersCount : 1284;
-    const reviewsCount = dbReviewsCount > 0 ? dbReviewsCount : 248;
+    const productsListed = dbConnected ? dbProductsCount : 156;
+    const totalOrders = dbConnected ? dbOrdersCount : 1284;
+    const reviewsCount = dbConnected ? dbReviewsCount : 248;
 
     const slug =
       saved.profile?.slug ||
@@ -1900,7 +2138,7 @@ export class VendorRepository {
         ? 'manish-electronics'
         : storeName.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
     const initials =
-      saved.branding?.logoText ||
+      mergedBranding?.logoText ||
       storeName
         .split(' ')
         .filter(Boolean)
@@ -1935,18 +2173,18 @@ export class VendorRepository {
 
     const brandingData = {
       logoText: initials,
-      logoUrl: saved.branding?.logoUrl ?? '/logo-icon.png',
-      logoUploadedAt: saved.branding?.logoUploadedAt || 'Jan 12, 2025',
-      coverUrl: saved.branding?.coverUrl ?? '',
-      hasCover: saved.branding?.hasCover ?? true,
-      primaryColor: saved.branding?.primaryColor || '#0B4EA2',
-      secondaryColor: saved.branding?.secondaryColor || '#E63946',
+      logoUrl: mergedBranding?.logoUrl ?? '/logo-icon.png',
+      logoUploadedAt: mergedBranding?.logoUploadedAt || 'Jan 12, 2025',
+      coverUrl: mergedBranding?.coverUrl ?? '',
+      hasCover: mergedBranding?.hasCover ?? Boolean(mergedBranding?.coverUrl),
+      primaryColor: mergedBranding?.primaryColor || '#0B4EA2',
+      secondaryColor: mergedBranding?.secondaryColor || '#E63946',
       displaySettings: {
-        showLogo: saved.branding?.displaySettings?.showLogo ?? true,
-        showCover: saved.branding?.displaySettings?.showCover ?? true,
-        showDescription: saved.branding?.displaySettings?.showDescription ?? true,
-        showContact: saved.branding?.displaySettings?.showContact ?? false,
-        showRating: saved.branding?.displaySettings?.showRating ?? true,
+        showLogo: mergedBranding?.displaySettings?.showLogo ?? true,
+        showCover: mergedBranding?.displaySettings?.showCover ?? true,
+        showDescription: mergedBranding?.displaySettings?.showDescription ?? true,
+        showContact: mergedBranding?.displaySettings?.showContact ?? false,
+        showRating: mergedBranding?.displaySettings?.showRating ?? true,
       },
     };
 
@@ -2021,7 +2259,7 @@ export class VendorRepository {
       branding: brandingData,
       policies: policiesData,
       performance: {
-        rating: 4.6,
+        rating: dbReviewsCount > 0 ? Math.round(dbAvgRating * 10) / 10 : (dbConnected ? 0 : 4.6),
         reviewsCount,
         productsListed,
         totalOrders,
@@ -2031,13 +2269,42 @@ export class VendorRepository {
     };
   }
 
+  private async persistStoreBranding(merchantId: string, branding: any): Promise<void> {
+    await execute(
+      `INSERT INTO ep_system.tb_ep_system_company_setting_master (
+        id, company_code, setting_group, setting_key, setting_value, active, publish
+      ) VALUES (
+        gen_random_uuid(), $1, 'STORE_BRANDING', $2, $3, true, true
+      )
+      ON CONFLICT (company_code, setting_group, setting_key)
+      DO UPDATE SET setting_value = EXCLUDED.setting_value, active = true, updated_at = clock_timestamp();`,
+      [this.companyCode, merchantId, JSON.stringify(branding)]
+    ).catch(() => null);
+  }
+
   async updateVendorStoreProfile(merchantId: string, data: any): Promise<any> {
     const existing = VendorRepository.storeConfigStore.get(merchantId) || {};
+    const brandingPatch: any = {};
+    if (data.logoUrl !== undefined) brandingPatch.logoUrl = data.logoUrl;
+    if (data.logoUploadedAt !== undefined) brandingPatch.logoUploadedAt = data.logoUploadedAt;
+    if (data.coverUrl !== undefined) {
+      brandingPatch.coverUrl = data.coverUrl;
+      brandingPatch.hasCover = Boolean(data.coverUrl);
+    }
+    const nextBranding = Object.keys(brandingPatch).length > 0
+      ? { ...(existing.branding || {}), ...brandingPatch }
+      : existing.branding;
+
     VendorRepository.storeConfigStore.set(merchantId, {
       ...existing,
       profile: { ...(existing.profile || {}), ...data },
+      ...(nextBranding ? { branding: nextBranding } : {}),
       status: data.status || existing.status || 'Open',
     });
+
+    if (nextBranding && Object.keys(brandingPatch).length > 0) {
+      await this.persistStoreBranding(merchantId, nextBranding);
+    }
 
     if (data.storeName) {
       await execute(
@@ -2056,10 +2323,16 @@ export class VendorRepository {
 
   async updateVendorStoreBranding(merchantId: string, data: any): Promise<any> {
     const existing = VendorRepository.storeConfigStore.get(merchantId) || {};
+    const nextBranding = {
+      ...(existing.branding || {}),
+      ...data,
+      ...(data.coverUrl !== undefined ? { hasCover: Boolean(data.coverUrl) } : {}),
+    };
     VendorRepository.storeConfigStore.set(merchantId, {
       ...existing,
-      branding: { ...(existing.branding || {}), ...data },
+      branding: nextBranding,
     });
+    await this.persistStoreBranding(merchantId, nextBranding);
     return {
       success: true,
       store: await this.getVendorStoreInfo(merchantId),
@@ -3285,6 +3558,7 @@ export class VendorRepository {
           mo.id,
           COALESCE(o.order_no, mo.merchant_order_no) as order_no,
           mo.total_amount::numeric as total_amount,
+          COALESCE(mo.discount_amount, 0)::numeric as discount_amount,
           mo.status,
           mo.created_at,
           TO_CHAR(mo.created_at, 'Mon DD') as short_date,
@@ -3313,7 +3587,7 @@ export class VendorRepository {
          WHERE p.company_code = $1 AND p.vendor_id = $2::uuid AND p.active = true
          ORDER BY p.created_at DESC;`,
         [this.companyCode, merchantId]
-      );
+      ).catch(() => []);
 
       const sessionPayouts = VendorRepository.payoutsStore.get(merchantId) || [];
 
@@ -3323,7 +3597,7 @@ export class VendorRepository {
           .filter((o: any) => ['RETURNED', 'REFUNDED', 'CANCELLED'].includes((o.status || '').toUpperCase()))
           .reduce((s: number, o: any) => s + Number(o.total_amount || 0), 0)
       );
-      const promoDiscount = Math.round(grossSales * 0.015);
+      const promoDiscount = Math.round(orderRows.reduce((s: number, o: any) => s + Number(o.discount_amount || 0), 0));
       const discountsAndReturns = -(promoDiscount + returnOrdersTotal);
       const platformFeeAmount = -Math.round(grossSales * 0.045);
       const withholdingTdsAmount = -Math.round(grossSales * 0.015);
@@ -3814,12 +4088,23 @@ export class VendorRepository {
           mo.status,
           mo.created_at,
           TO_CHAR(mo.created_at, 'Mon DD, YYYY • HH12:MI AM') as formatted_date,
-          COALESCE(u.display_name, 'Marketplace Customer') as buyer_name,
+          COALESCE(NULLIF(TRIM(addr.recipient_name), ''), NULLIF(TRIM(u.display_name), ''), NULLIF(TRIM(CONCAT(c.first_name, ' ', c.last_name)), ''), 'Marketplace Customer') as buyer_name,
           COALESCE(u.email, 'customer@everestpasal.com') as buyer_email,
-          COALESCE(u.mobile_no, '+977 9841000000') as buyer_phone
+          COALESCE(NULLIF(TRIM(addr.recipient_phone), ''), u.mobile_no, '+977 9841000000') as buyer_phone,
+          COALESCE(NULLIF(TRIM(CONCAT_WS(', ', NULLIF(addr.city_name, ''), NULLIF(addr.province_name, ''))), ''), 'Kathmandu, Bagmati') as buyer_location,
+          COALESCE((
+            SELECT pr.provider_name
+            FROM ep_payment.tb_ep_payment_tx_payment_intent_master pi
+            JOIN ep_payment.tb_ep_payment_provider_provider_master pr ON pr.id = pi.provider_id
+            WHERE pi.order_id = o.id AND pi.active = true
+            ORDER BY pi.created_at DESC
+            LIMIT 1
+          ), 'COD') as payment_provider
          FROM ep_commerce.tb_ep_commerce_ord_merchant_order_master mo
          LEFT JOIN ep_commerce.tb_ep_commerce_ord_order_master o ON o.id = mo.order_id
-         LEFT JOIN ep_core.tb_ep_core_iam_user_master u ON u.id = o.customer_id
+         LEFT JOIN ep_customer.tb_ep_customer_profile_customer_master c ON c.id = o.customer_id
+         LEFT JOIN ep_identity.tb_ep_identity_user_user_master u ON u.id = COALESCE(c.user_id, o.customer_id)
+         LEFT JOIN ep_commerce.tb_ep_commerce_ord_order_address_snapshot addr ON addr.order_id = o.id AND addr.address_type = 'SHIPPING' AND addr.active = true
          WHERE mo.company_code = $1 AND mo.merchant_id = $2::uuid AND mo.active = true
          ORDER BY mo.created_at DESC;`,
         [this.companyCode, merchantId]
@@ -3839,20 +4124,20 @@ export class VendorRepository {
          WHERE p.company_code = $1 AND p.vendor_id = $2::uuid AND p.active = true
          ORDER BY p.created_at DESC;`,
         [this.companyCode, merchantId]
-      );
+      ).catch(() => []);
 
-      const methods = [
-        { label: '● eSewa Mobile Wallet', code: 'esewa', channel: 'eSewa Wallet' },
-        { label: '● Fonepay QR Pay', code: 'fonepay', channel: 'Fonepay QR' },
-        { label: '● Cash on Delivery (COD)', code: 'cod', channel: 'Cash on Delivery (COD)' },
-        { label: '● Khalti Digital Wallet', code: 'khalti', channel: 'Khalti Wallet' },
-      ];
-      const locations = ['Kathmandu, Bagmati', 'Pokhara, Gandaki', 'Lalitpur, Bagmati', 'Butwal, Lumbini', 'Biratnagar, Koshi'];
+      const resolveMethod = (prov: string) => {
+        const p = String(prov || '').toLowerCase();
+        if (p.includes('esewa')) return { label: '● eSewa Mobile Wallet', code: 'esewa' };
+        if (p.includes('fonepay')) return { label: '● Fonepay QR Pay', code: 'fonepay' };
+        if (p.includes('khalti')) return { label: '● Khalti Digital Wallet', code: 'khalti' };
+        return { label: '● Cash on Delivery (COD)', code: 'cod' };
+      };
 
       orderRows.forEach((o: any, idx: number) => {
         const gross = Number(o.total_amount || 0);
-        const m = methods[idx % methods.length];
-        const loc = locations[idx % locations.length];
+        const m = resolveMethod(o.payment_provider);
+        const loc = o.buyer_location || 'Kathmandu, Bagmati';
         const stUpper = (o.status || '').toUpperCase();
         const isRefund = ['RETURNED', 'REFUNDED', 'CANCELLED'].includes(stUpper);
         const isPending = ['NEW', 'PENDING', 'AWAITING_CONFIRMATION'].includes(stUpper);
@@ -3977,156 +4262,7 @@ export class VendorRepository {
       // Offline fallback when DB is unreachable
     }
 
-    if (allTxns.length === 0) {
-      allTxns = [
-        {
-          id: 'txn-904812',
-          txnId: '#TXN-904812',
-          dateTime: 'Dec 15, 2025 • 10:45 AM',
-          createdAtTs: 1765774818000,
-          type: 'Order Payment',
-          typeCode: 'order_payment',
-          orderRef: '#EP-02408',
-          party: 'Aaradhya Shrestha',
-          partyLocation: 'Kathmandu, Bagmati',
-          paymentMethod: '● eSewa Mobile Wallet',
-          methodCode: 'esewa',
-          direction: '↓ Inflow',
-          directionCode: 'inflow',
-          grossAmount: 4250.0,
-          currency: 'NPR',
-          status: 'Settled',
-        },
-        {
-          id: 'txn-904807',
-          txnId: '#TXN-904807',
-          dateTime: 'Dec 14, 2025 • 11:05 AM',
-          createdAtTs: 1765689600000,
-          type: 'Order Payment',
-          typeCode: 'order_payment',
-          orderRef: '#EP-02401',
-          party: 'Bikash Gurung',
-          partyLocation: 'Pokhara, Gandaki',
-          paymentMethod: '● Fonepay QR Pay',
-          methodCode: 'fonepay',
-          direction: '↓ Inflow',
-          directionCode: 'inflow',
-          grossAmount: 3120.0,
-          currency: 'NPR',
-          status: 'Settled',
-        },
-        {
-          id: 'txn-904811',
-          txnId: '#TXN-904811',
-          dateTime: 'Dec 15, 2025 • 09:30 AM',
-          createdAtTs: 1765770300000,
-          type: 'Platform Commission',
-          typeCode: 'platform_fees',
-          orderRef: '#EP-02408',
-          party: 'Everest Escrow Pool',
-          partyLocation: 'Automated Fee',
-          paymentMethod: '● Fee Auto-Deduction',
-          methodCode: 'fee_deduction',
-          direction: '↑ Outflow',
-          directionCode: 'outflow',
-          grossAmount: -191.25,
-          currency: 'NPR',
-          status: 'Settled',
-        },
-        {
-          id: 'txn-904810',
-          txnId: '#TXN-904810',
-          dateTime: 'Dec 15, 2025 • 08:15 AM',
-          createdAtTs: 1765765800000,
-          type: 'Customer Refund',
-          typeCode: 'refunds',
-          orderRef: '#EP-02391',
-          party: 'Rohan Bajracharya',
-          partyLocation: 'Lalitpur Gateway',
-          paymentMethod: '● Fonepay Direct UPI',
-          methodCode: 'fonepay',
-          direction: '↑ Outflow',
-          directionCode: 'outflow',
-          grossAmount: -1850.0,
-          currency: 'NPR',
-          status: 'Settled',
-        },
-        {
-          id: 'txn-904809',
-          txnId: '#TXN-904809',
-          dateTime: 'Dec 14, 2025 • 04:20 PM',
-          createdAtTs: 1765708500000,
-          type: 'Bank Settlement',
-          typeCode: 'payouts',
-          orderRef: '#PAY-88201',
-          party: 'Nabil Bank Ltd',
-          partyLocation: 'Acct ending ***8821',
-          paymentMethod: '● NCHL-IPS Direct',
-          methodCode: 'nchl',
-          direction: '↑ Outflow',
-          directionCode: 'outflow',
-          grossAmount: -145000.0,
-          currency: 'NPR',
-          status: 'Settled',
-        },
-        {
-          id: 'txn-904808',
-          txnId: '#TXN-904808',
-          dateTime: 'Dec 14, 2025 • 02:10 PM',
-          createdAtTs: 1765700700000,
-          type: 'Order Payment',
-          typeCode: 'order_payment',
-          orderRef: '#EP-02405',
-          party: 'Sunita Prajapati',
-          partyLocation: 'Patan, Lalitpur',
-          paymentMethod: '● Cash on Delivery (COD)',
-          methodCode: 'cod',
-          direction: '↓ Inflow',
-          directionCode: 'inflow',
-          grossAmount: 6800.0,
-          currency: 'NPR',
-          status: 'Settled',
-        },
-        {
-          id: 'txn-904806',
-          txnId: '#TXN-904806',
-          dateTime: 'Dec 13, 2025 • 06:40 PM',
-          createdAtTs: 1765630500000,
-          type: 'Gateway Clearing',
-          typeCode: 'adjustments',
-          orderRef: '#TXN-904792',
-          party: 'Himalayan Bank Escrow',
-          partyLocation: 'Interbank Pool',
-          paymentMethod: '● NCHL Clearing',
-          methodCode: 'nchl',
-          direction: 'Pending',
-          directionCode: 'pending',
-          grossAmount: 12400.0,
-          currency: 'NPR',
-          status: 'Pending',
-        },
-        {
-          id: 'txn-904805',
-          txnId: '#TXN-904805',
-          dateTime: 'Dec 13, 2025 • 03:15 PM',
-          createdAtTs: 1765618200000,
-          type: 'Order Payment',
-          typeCode: 'order_payment',
-          orderRef: '#EP-02398',
-          party: 'Dipesh Karki',
-          partyLocation: 'Butwal, Lumbini',
-          paymentMethod: '● eSewa Mobile Wallet',
-          methodCode: 'esewa',
-          direction: '↓ Inflow',
-          directionCode: 'inflow',
-          grossAmount: 5500.0,
-          currency: 'NPR',
-          status: 'Settled',
-        },
-      ];
-    }
-
-    // Compute dynamic KPIs & category counts from allTxns for this merchant
+    // Compute dynamic KPIs & category counts from allTxns for this merchant (authentic data only)
     const orderPaymentTxns = allTxns.filter((t) => t.typeCode === 'order_payment');
     const refundTxns = allTxns.filter((t) => t.typeCode === 'refunds');
     const feeTxns = allTxns.filter((t) => t.typeCode === 'platform_fees');
@@ -4658,29 +4794,67 @@ export class VendorRepository {
     try {
       const dbBuyerRows = await query<any>(
         `SELECT 
-          u.id as id,
-          COALESCE(u.display_name, 'Customer') as name,
+          COALESCE(u.id, c.id, o.customer_id) as id,
+          COALESCE(NULLIF(TRIM(MAX(addr.recipient_name)), ''), NULLIF(TRIM(u.display_name), ''), NULLIF(TRIM(CONCAT(c.first_name, ' ', c.last_name)), ''), 'Customer') as name,
           COALESCE(u.email, 'customer@everestpasal.com') as email,
-          COALESCE(u.mobile_no, '+977 9841000000') as phone,
+          COALESCE(NULLIF(TRIM(MAX(addr.recipient_phone)), ''), u.mobile_no, '+977 9841000000') as phone,
+          COALESCE(NULLIF(TRIM(MAX(addr.city_name)), ''), 'Kathmandu') as city,
+          COALESCE(NULLIF(TRIM(MAX(addr.province_name)), ''), 'Bagmati Province') as province,
+          COALESCE(NULLIF(TRIM(MAX(addr.address_line1)), ''), 'Kathmandu Valley, Nepal') as address,
           COUNT(mo.id)::int as "ordersCount",
           COALESCE(SUM(mo.total_amount), 0)::numeric as "totalSpend",
           TO_CHAR(MAX(mo.created_at), 'Mon DD, YYYY') as "lastOrder",
           MAX(COALESCE(o.order_no, mo.merchant_order_no)) as "lastOrderNumber",
           MAX(mo.status) as "lastOrderStatus",
-          TO_CHAR(MIN(mo.created_at), 'Mon YYYY') as "customerSince"
+          TO_CHAR(MIN(mo.created_at), 'Mon YYYY') as "customerSince",
+          BOOL_OR(UPPER(COALESCE(mo.status, '')) IN ('CONFIRMED', 'PROCESSING', 'READY_TO_SHIP', 'PACKED', 'SHIPPED', 'DISPATCHED', 'DELIVERED', 'COMPLETED') OR UPPER(COALESCE(o.payment_status, '')) IN ('PAID', 'CAPTURED', 'SETTLED')) as "hasConfirmedOrder"
          FROM ep_commerce.tb_ep_commerce_ord_merchant_order_master mo
          JOIN ep_commerce.tb_ep_commerce_ord_order_master o ON o.id = mo.order_id
-         JOIN ep_identity.tb_ep_identity_user_user_master u ON u.id = o.customer_id
+         LEFT JOIN ep_customer.tb_ep_customer_profile_customer_master c ON c.id = o.customer_id
+         LEFT JOIN ep_identity.tb_ep_identity_user_user_master u ON u.id = COALESCE(c.user_id, o.customer_id)
+         LEFT JOIN ep_commerce.tb_ep_commerce_ord_order_address_snapshot addr ON addr.order_id = o.id AND addr.address_type = 'SHIPPING' AND addr.active = true
          WHERE mo.company_code = $1 AND mo.merchant_id = $2::uuid AND mo.active = true
-         GROUP BY u.id, u.display_name, u.email, u.mobile_no
+         GROUP BY COALESCE(u.id, c.id, o.customer_id), u.display_name, u.email, u.mobile_no, c.first_name, c.last_name
          ORDER BY "totalSpend" DESC, "ordersCount" DESC;`,
         [this.companyCode, merchantId]
       );
+
+      // Fetch recent orders per customer for this merchant so details show immediately
+      const custOrderRows = await query<any>(
+        `SELECT 
+          COALESCE(c.user_id, c.id, o.customer_id) as cust_id,
+          COALESCE(o.order_no, mo.merchant_order_no) as order_no,
+          mo.status,
+          mo.total_amount::numeric as total_amount,
+          TO_CHAR(mo.created_at, 'Mon DD, YYYY') as order_date,
+          COALESCE((SELECT COUNT(*)::int FROM ep_commerce.tb_ep_commerce_ord_order_item_detail oi WHERE oi.merchant_order_id = mo.id AND oi.active = true), 1) as items_count
+         FROM ep_commerce.tb_ep_commerce_ord_merchant_order_master mo
+         JOIN ep_commerce.tb_ep_commerce_ord_order_master o ON o.id = mo.order_id
+         LEFT JOIN ep_customer.tb_ep_customer_profile_customer_master c ON c.id = o.customer_id
+         WHERE mo.company_code = $1 AND mo.merchant_id = $2::uuid AND mo.active = true
+         ORDER BY mo.created_at DESC;`,
+        [this.companyCode, merchantId]
+      ).catch(() => []);
+
+      const ordersByCust = new Map<string, any[]>();
+      for (const r of custOrderRows) {
+        const list = ordersByCust.get(r.cust_id) || [];
+        list.push({
+          id: r.order_no,
+          orderNumber: `#${r.order_no}`,
+          date: r.order_date || 'Recent',
+          itemsCount: Number(r.items_count || 1),
+          total: Number(r.total_amount || 0),
+          status: r.status || 'Confirmed',
+        });
+        ordersByCust.set(r.cust_id, list);
+      }
 
       const dbCustomers = dbBuyerRows.map((c: any) => {
         const ordersCount = Number(c.ordersCount || 0);
         const totalSpend = Number(c.totalSpend || 0);
         const seg = ordersCount >= 10 || totalSpend >= 40000 ? 'VIP' : ordersCount >= 2 ? 'Repeat' : 'New';
+        const custOrders = ordersByCust.get(c.id) || [];
         return {
           id: c.id,
           name: c.name,
@@ -4695,10 +4869,13 @@ export class VendorRepository {
           status: 'Active',
           avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
           customerSince: c.customerSince || '2026',
-          city: 'Kathmandu',
-          province: 'Bagmati Province',
+          city: c.city || 'Kathmandu',
+          province: c.province || 'Bagmati Province',
+          address: c.address || 'Kathmandu Valley, Nepal',
           hasStoreOrders: ordersCount > 0,
+          hasConfirmedOrder: Boolean(c.hasConfirmedOrder) || ordersCount > 0,
           isMasked: ordersCount === 0,
+          orders: custOrders,
         };
       });
 
@@ -6167,6 +6344,49 @@ export class VendorRepository {
   // ============================================================================
   // 7. VENDOR BRANCHES & OUTLETS (ep_inventory.tb_ep_inventory_wh_warehouse_master + merchant settings)
   // ============================================================================
+  async getVendorReviews(merchantId: string): Promise<any> {
+    const rows = await query<any>(
+      `SELECT DISTINCT ON (r.id)
+        r.id,
+        r.product_id as "productId",
+        p.product_name as "productTitle",
+        COALESCE(med.media_url, '/images/hero_tea_coffee.jpg') as "productImage",
+        r.rating::int as rating,
+        r.review_title as "reviewTitle",
+        r.review_text as "reviewText",
+        r.moderation_status as "moderationStatus",
+        TO_CHAR(r.created_at, 'Mon DD, YYYY • HH12:MI AM') as "createdAtFormatted",
+        r.created_at as "createdAt",
+        COALESCE(NULLIF(TRIM(u.display_name), ''), NULLIF(TRIM(CONCAT(c.first_name, ' ', c.last_name)), ''), 'Verified Customer') as "customerName",
+        COALESCE(u.email, '') as "customerEmail"
+       FROM ep_catalog.tb_ep_catalog_review_product_review_master r
+       JOIN ep_merchant.tb_ep_merchant_prd_listing_master l ON l.product_id = r.product_id AND l.merchant_id = $2::uuid AND l.active = true
+       JOIN ep_catalog.tb_ep_catalog_prd_product_master p ON p.id = r.product_id
+       LEFT JOIN ep_catalog.tb_ep_catalog_media_product_media_detail med ON med.product_id = p.id AND med.is_primary = true AND med.active = true
+       LEFT JOIN ep_customer.tb_ep_customer_profile_customer_master c ON c.id = r.customer_id
+       LEFT JOIN ep_identity.tb_ep_identity_user_user_master u ON u.id = c.user_id
+       WHERE r.company_code = $1 AND r.active = true
+       ORDER BY r.id, r.created_at DESC;`,
+      [this.companyCode, merchantId]
+    ).catch(() => []);
+
+    const sorted = [...rows].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const totalReviews = sorted.length;
+    const avgRating = totalReviews > 0
+      ? Math.round((sorted.reduce((s, r) => s + Number(r.rating || 0), 0) / totalReviews) * 10) / 10
+      : 0;
+
+    return {
+      reviews: sorted,
+      metrics: {
+        totalReviews,
+        averageRating: avgRating,
+        fiveStarCount: sorted.filter((r) => Number(r.rating) === 5).length,
+        pendingCount: sorted.filter((r) => String(r.moderationStatus || '').toUpperCase() !== 'APPROVED').length,
+      },
+    };
+  }
+
   async getVendorBranches(merchantId: string): Promise<any[]> {
     const defaultBranches = [
       { id: 'br-1', name: 'Kathmandu Flagship Store', code: 'KTM-MAIN', location: 'Thamel, Kathmandu', type: 'RETAIL_STORE', staffCount: 4, activeCounters: 2, status: 'OPEN' },

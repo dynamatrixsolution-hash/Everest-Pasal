@@ -280,10 +280,15 @@ export const VendorStorePage: React.FC = () => {
           logoUploadedAt: 'Just now',
         }));
         setChecklist((prev) => ({ ...prev, logo: true }));
-        await ApiClient.put('/api/v1/vendor/store/profile', {
-          ...profile,
+        const savedRes = await ApiClient.put<any>('/api/v1/vendor/store/branding', {
+          ...branding,
           logoUrl: res.url,
+          logoUploadedAt: 'Just now',
         }).catch(() => null);
+        if (savedRes?.store) applyStorePayload(savedRes.store);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('vendor-store-updated'));
+        }
         showToast('Store logo uploaded and saved successfully!');
       }
     } catch (err: any) {
@@ -301,12 +306,18 @@ export const VendorStorePage: React.FC = () => {
         setBranding((prev) => ({
           ...prev,
           coverUrl: res.url,
+          hasCover: true,
         }));
         setChecklist((prev) => ({ ...prev, cover: true }));
-        await ApiClient.put('/api/v1/vendor/store/profile', {
-          ...profile,
+        const savedRes = await ApiClient.put<any>('/api/v1/vendor/store/branding', {
+          ...branding,
           coverUrl: res.url,
+          hasCover: true,
         }).catch(() => null);
+        if (savedRes?.store) applyStorePayload(savedRes.store);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('vendor-store-updated'));
+        }
         showToast('Store cover image uploaded and saved successfully!');
       }
     } catch (err: any) {

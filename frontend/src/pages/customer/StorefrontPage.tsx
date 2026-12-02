@@ -374,7 +374,9 @@ export const StorefrontPage: React.FC<{ onNavigateToCheckout?: () => void }> = (
             {/* Left Text & CTA */}
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', zIndex: 2 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-                <span style={{ fontSize: '13px' }}>🏔️</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#DC2626" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="m8 3 4 8 5-5 5 15H2L8 3z" />
+                </svg>
                 <span style={{ fontSize: '13px', fontWeight: 800, color: '#111827', letterSpacing: '0.4px', textTransform: 'uppercase' }}>
                   {activeHero.brand}
                 </span>

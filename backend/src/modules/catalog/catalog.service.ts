@@ -46,6 +46,29 @@ export class CatalogService {
 
     const totalPages = Math.ceil(total / limit) || 1;
 
+    const productIds = data.map((p) => p.id).filter(Boolean);
+    const authenticMap = new Map<string, boolean>();
+    if (productIds.length > 0) {
+      try {
+        const flagRows = await query<{ setting_key: string; setting_value: string }>(
+          `SELECT setting_key, setting_value
+           FROM ep_system.tb_ep_system_company_setting_master
+           WHERE company_code = $1 AND setting_group = 'PRODUCT_FLAGS' AND setting_key = ANY($2::text[]) AND active = true;`,
+          [this.companyCode, productIds]
+        );
+        for (const r of flagRows) {
+          try {
+            const parsed = JSON.parse(r.setting_value);
+            if (parsed?.isAuthenticNepal) authenticMap.set(r.setting_key, true);
+          } catch {
+            // ignore
+          }
+        }
+      } catch {
+        // ignore if table/query unavailable
+      }
+    }
+
     const mappedProducts = data.map((p) => {
       const listPrice = Number(p.list_price) || 0;
       const salePrice = Number(p.sale_price) || Number(p.min_price) || 0;
@@ -67,6 +90,7 @@ export class CatalogService {
         compareAtPrice: hasDiscount ? listPrice : null,
         discountBadge: discountPct > 0 ? `${discountPct}% OFF` : null,
         imageUrl: p.primary_media_url || null,
+        isAuthenticNepal: authenticMap.get(p.id) || false,
         active: p.active,
         publish: p.publish,
       };
@@ -95,6 +119,23 @@ export class CatalogService {
     const effectivePrice = salePrice > 0 ? salePrice : listPrice;
     const compareAtPrice = listPrice > effectivePrice && effectivePrice > 0 ? listPrice : null;
 
+    let isAuthenticNepal = false;
+    try {
+      const flagRows = await query<{ setting_value: string }>(
+        `SELECT setting_value
+         FROM ep_system.tb_ep_system_company_setting_master
+         WHERE company_code = $1 AND setting_group = 'PRODUCT_FLAGS' AND setting_key = $2 AND active = true
+         LIMIT 1;`,
+        [this.companyCode, product.id]
+      );
+      if (flagRows[0]?.setting_value) {
+        const parsed = JSON.parse(flagRows[0].setting_value);
+        isAuthenticNepal = Boolean(parsed?.isAuthenticNepal);
+      }
+    } catch {
+      isAuthenticNepal = false;
+    }
+
     return {
       id: product.id,
       name: product.product_name,
@@ -107,6 +148,7 @@ export class CatalogService {
       status: product.active ? 'ACTIVE' : 'INACTIVE',
       price: effectivePrice,
       compareAtPrice,
+      isAuthenticNepal,
       variants: product.variants || [],
       media: (product.media || []).map((m: any) => ({
         ...m,

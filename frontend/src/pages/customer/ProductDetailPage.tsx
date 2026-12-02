@@ -110,27 +110,27 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
           const discPct = compareVal && priceVal > 0 ? Math.round(((compareVal - priceVal) / compareVal) * 100) : undefined;
           const mappedOffers: Offer[] = Array.isArray(p.variants) && p.variants.length > 0
             ? p.variants.map((v: any) => ({
-                id: v.listing_variant_id || v.id || p.id || productId,
-                sku: v.seller_sku || v.variant_code || p.code || productId,
-                title: v.variant_name || p.name,
-                price: Number(v.sale_price || v.list_price || priceVal),
-                compareAtPrice: v.list_price && Number(v.list_price) > Number(v.sale_price || 0) ? Number(v.list_price) : compareVal,
-                currency: 'NPR',
-                status: v.active === false ? 'INACTIVE' : 'ACTIVE',
-                stockQuantity: Number(v.stockQuantity ?? 50),
-              }))
+              id: v.listing_variant_id || v.id || p.id || productId,
+              sku: v.seller_sku || v.variant_code || p.code || productId,
+              title: v.variant_name || p.name,
+              price: Number(v.sale_price || v.list_price || priceVal),
+              compareAtPrice: v.list_price && Number(v.list_price) > Number(v.sale_price || 0) ? Number(v.list_price) : compareVal,
+              currency: 'NPR',
+              status: v.active === false ? 'INACTIVE' : 'ACTIVE',
+              stockQuantity: Number(v.stockQuantity ?? 50),
+            }))
             : [
-                {
-                  id: p.id || productId,
-                  sku: p.code || 'EP-2026-001',
-                  title: p.name,
-                  price: priceVal,
-                  compareAtPrice: compareVal,
-                  currency: 'NPR',
-                  status: 'ACTIVE',
-                  stockQuantity: 50,
-                },
-              ];
+              {
+                id: p.id || productId,
+                sku: p.code || 'EP-2026-001',
+                title: p.name,
+                price: priceVal,
+                compareAtPrice: compareVal,
+                currency: 'NPR',
+                status: 'ACTIVE',
+                stockQuantity: 50,
+              },
+            ];
 
           const rawMedia: Array<{ url: string; altText?: string }> = Array.isArray(p.media) && p.media.length > 0
             ? p.media.map((m: any) => ({ url: m.url || m.media_url, altText: m.altText || p.name })).filter((m: any) => Boolean(m.url))
@@ -289,21 +289,21 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
       const nextList = exists
         ? currentList.filter((w) => w?.id !== product.id && w?.id !== productId)
         : [
-            {
-              id: product.id,
-              offerId: currentOffer.id,
-              brand: product.brand || 'EVEREST DIRECT',
-              name: product.name,
-              rating: reviewStats.averageRating || product.rating || 0,
-              reviewsCount: reviewStats.reviewCount || product.reviewCount || 0,
-              price: currentPrice,
-              originalPrice: comparePrice > currentPrice ? comparePrice : currentPrice,
-              discountPct: discountPercent,
-              image: activeMainImage,
-              category: product.category || 'General',
-            },
-            ...currentList,
-          ];
+          {
+            id: product.id,
+            offerId: currentOffer.id,
+            brand: product.brand || 'EVEREST DIRECT',
+            name: product.name,
+            rating: reviewStats.averageRating || product.rating || 0,
+            reviewsCount: reviewStats.reviewCount || product.reviewCount || 0,
+            price: currentPrice,
+            originalPrice: comparePrice > currentPrice ? comparePrice : currentPrice,
+            discountPct: discountPercent,
+            image: activeMainImage,
+            category: product.category || 'General',
+          },
+          ...currentList,
+        ];
       await ApiClient.put('/api/v1/customer/preferences', { wishlist: nextList });
       setIsWishlisted(!exists);
       setFeedbackMsg(!exists ? 'Saved to your wishlist!' : 'Removed from your wishlist.');
@@ -379,7 +379,7 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
       )}
 
       <div style={{ maxWidth: '1180px', margin: '0 auto' }}>
-        
+
         {/* Page Title: "Product Details" (Matches Image top) */}
         <h1
           style={{
@@ -514,29 +514,31 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
               >
                 {product.name}
               </h2>
-              
-              {/* Authentic Nepal Badge matching Image */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  padding: '4px 10px',
-                  borderRadius: '14px',
-                  border: '1px solid #E2E8F0',
-                  backgroundColor: '#FFFFFF',
-                  fontSize: '10px',
-                  fontWeight: 700,
-                  color: '#1E293B',
-                  whiteSpace: 'nowrap',
-                  flexShrink: 0,
-                }}
-              >
-                <svg width="11" height="13" viewBox="0 0 12 14" fill="none" aria-hidden="true">
-                  <path d="M1 1H11L6 6.5H10.5L1 13V1Z" fill="#DC143C" stroke="#003893" strokeWidth="1.2" strokeLinejoin="round" />
-                </svg>
-                <span>Authentic Nepal</span>
-              </div>
+
+              {/* Authentic Nepal Badge shown only for authentic Nepali products */}
+              {Boolean((product as any).isAuthenticNepal) && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    padding: '4px 10px',
+                    borderRadius: '14px',
+                    border: '1px solid #E2E8F0',
+                    backgroundColor: '#FFFFFF',
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    color: '#1E293B',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                >
+                  <svg width="11" height="13" viewBox="0 0 12 14" fill="none" aria-hidden="true">
+                    <path d="M1 1H11L6 6.5H10.5L1 13V1Z" fill="#DC143C" stroke="#003893" strokeWidth="1.2" strokeLinejoin="round" />
+                  </svg>
+                  <span>Authentic Nepal</span>
+                </div>
+              )}
             </div>
 
             {/* Ratings Row: 5 Lucide Stars + real review count */}

@@ -56,6 +56,7 @@ const VendorReturnsPage = lazy(() => import('./pages/vendor/VendorReturnsPage.js
 const VendorInventoryPage = lazy(() => import('./pages/vendor/VendorInventoryPage.js').then((m) => ({ default: m.VendorInventoryPage })));
 const VendorStorePage = lazy(() => import('./pages/vendor/VendorStorePage.js').then((m) => ({ default: m.VendorStorePage })));
 const VendorInquiriesPage = lazy(() => import('./pages/vendor/VendorInquiriesPage.js').then((m) => ({ default: m.VendorInquiriesPage })));
+const VendorReviewsPage = lazy(() => import('./pages/vendor/VendorReviewsPage.js').then((m) => ({ default: m.VendorReviewsPage })));
 
 // Lazy-loaded Admin Control Center Pages
 const AdminOverviewPage = lazy(() => import('./pages/admin/AdminOverviewPage.js').then((m) => ({ default: m.AdminOverviewPage })));
@@ -217,7 +218,7 @@ const AppRouterContent: React.FC = () => {
             {(path === '/vendor/transactions' || path === '/vendor/payments' || path.startsWith('/vendor/transactions') || path.startsWith('/vendor/payments')) && <VendorPaymentsPage />}
             {(path === '/vendor/promotions' || path === '/vendor/coupons' || path === '/vendor/campaigns' || path === '/vendor/sponsored' || path.startsWith('/vendor/promotions') || path.startsWith('/vendor/coupons') || path.startsWith('/vendor/campaigns') || path.startsWith('/vendor/sponsored')) && <VendorPromotionsPage />}
             {(path === '/vendor/store' || path.startsWith('/vendor/store')) && <VendorStorePage />}
-            {path === '/vendor/reviews' && <VendorCustomersPage />}
+            {path === '/vendor/reviews' && <VendorReviewsPage />}
             {(path === '/vendor/reports' || path === '/vendor/analytics' || path === '/vendor/export' || path.startsWith('/vendor/reports') || path.startsWith('/vendor/analytics')) && <VendorReportsPage />}
             {path === '/vendor/expenses' && <VendorExpensesPage />}
             {path === '/vendor/branches' && <VendorBranchesPage />}

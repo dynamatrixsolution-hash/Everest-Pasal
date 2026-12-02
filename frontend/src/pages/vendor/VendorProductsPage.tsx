@@ -36,6 +36,7 @@ export interface VendorProduct {
   updated_at: string;
   image: string;
   images?: string[];
+  isAuthenticNepal?: boolean;
   description?: string;
   total_sold?: number;
   last_30_days_sold?: number;
@@ -288,6 +289,7 @@ export const VendorProductsPage: React.FC = () => {
   const [selectedDrawerImageIdx, setSelectedDrawerImageIdx] = useState<number>(0);
   const [deleteModalProduct, setDeleteModalProduct] = useState<VendorProduct | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
+  const [editingProduct, setEditingProduct] = useState<VendorProduct | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   // Add/Edit Form State
@@ -301,25 +303,85 @@ export const VendorProductsPage: React.FC = () => {
     stock: '',
     description: '',
     imageUrl: '',
+    images: [] as string[],
+    isAuthenticNepal: false,
     publish: true,
   });
 
   const productFileInputRef = useRef<HTMLInputElement>(null);
   const [isUploadingImage, setIsUploadingImage] = useState<boolean>(false);
 
+  const openCreateProductModal = () => {
+    setEditingProduct(null);
+    setFormData({
+      title: '',
+      sku: '',
+      category: 'Groceries',
+      brand: '',
+      price: '',
+      salePrice: '',
+      stock: '',
+      description: '',
+      imageUrl: '',
+      images: [],
+      isAuthenticNepal: false,
+      publish: true,
+    });
+    setIsAddModalOpen(true);
+  };
+
+  const openEditProductModal = (product: VendorProduct) => {
+    const existingImages = Array.isArray(product.images) && product.images.length > 0
+      ? product.images.filter(Boolean)
+      : product.image
+        ? [product.image]
+        : [];
+    setEditingProduct(product);
+    setFormData({
+      title: product.title || '',
+      sku: product.sku || '',
+      category: product.category || 'Groceries',
+      brand: product.brand || '',
+      price: String(product.price ?? ''),
+      salePrice: product.sale_price ? String(product.sale_price) : '',
+      stock: String(product.stock_units ?? 0),
+      description: product.description || '',
+      imageUrl: existingImages[0] || '',
+      images: existingImages,
+      isAuthenticNepal: Boolean(product.isAuthenticNepal),
+      publish: product.status === 'Published',
+    });
+    setQuickViewProduct(null);
+    setIsAddModalOpen(true);
+  };
+
   const handleProductImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
     try {
       setIsUploadingImage(true);
-      const res = await uploadImageFile(file, { category: 'products' });
-      if (res.url) {
-        setFormData((prev) => ({ ...prev, imageUrl: res.url }));
+      const uploadedUrls: string[] = [];
+      for (const file of files) {
+        const res = await uploadImageFile(file, { category: 'products' });
+        if (res.url) {
+          uploadedUrls.push(res.url);
+        }
+      }
+      if (uploadedUrls.length > 0) {
+        setFormData((prev) => {
+          const merged = [...prev.images, ...uploadedUrls];
+          return {
+            ...prev,
+            images: merged,
+            imageUrl: merged[0] || prev.imageUrl,
+          };
+        });
       }
     } catch (err: any) {
-      alert(err?.message || 'Failed to upload product image');
+      alert(err?.message || 'Failed to upload product image(s)');
     } finally {
       setIsUploadingImage(false);
+      if (e.target) e.target.value = '';
     }
   };
 
@@ -428,7 +490,7 @@ export const VendorProductsPage: React.FC = () => {
     setDeleteModalProduct(null);
   };
 
-  // Add Product Form Submit
+  // Add or Edit Product Form Submit
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.title || !formData.price) {
@@ -438,6 +500,73 @@ export const VendorProductsPage: React.FC = () => {
 
     setIsSubmitting(true);
     const stockNum = formData.stock !== '' ? Number(formData.stock) : 10;
+    const allImages = formData.images.length > 0
+      ? formData.images
+      : formData.imageUrl.trim()
+        ? [formData.imageUrl.trim()]
+        : ['https://images.unsplash.com/photo-1586201375761-83865001e31c?w=600&auto=format&fit=crop&q=80'];
+    const primaryImage = allImages[0];
+
+    if (editingProduct) {
+      try {
+        const updated = await ApiClient.put<any>(`/api/v1/vendor/products/${editingProduct.id}`, {
+          title: formData.title,
+          sku: formData.sku || editingProduct.sku,
+          category: formData.category,
+          brand: formData.brand,
+          price: Number(formData.price),
+          salePrice: formData.salePrice ? Number(formData.salePrice) : undefined,
+          stock: stockNum,
+          description: formData.description,
+          imageUrl: primaryImage,
+          images: allImages,
+          isAuthenticNepal: formData.isAuthenticNepal,
+          publish: formData.publish,
+        });
+
+        setProducts((prev) => {
+          const next = prev.map((p) =>
+            p.id === editingProduct.id
+              ? {
+                  ...p,
+                  ...(updated || {}),
+                  title: formData.title,
+                  sku: formData.sku || p.sku,
+                  category: formData.category,
+                  brand: formData.brand || p.brand,
+                  price: Number(formData.price),
+                  sale_price: formData.salePrice ? Number(formData.salePrice) : null,
+                  stock_units: stockNum,
+                  stock_status: stockNum <= 0 ? 'Out of stock' : stockNum <= 10 ? 'Low stock' : 'In stock',
+                  status: formData.publish ? 'Published' : 'Draft',
+                  approval_status: formData.publish ? 'Approved' : 'Draft',
+                  image: primaryImage,
+                  images: allImages,
+                  isAuthenticNepal: formData.isAuthenticNepal,
+                  description: formData.description,
+                  updated_at: 'Just now',
+                }
+              : p
+          );
+          setMetrics({
+            totalProducts: next.length,
+            published: next.filter((p) => p.status === 'Published').length,
+            drafts: next.filter((p) => p.status === 'Draft').length,
+            lowStock: next.filter((p) => p.stock_units > 0 && p.stock_units <= 10).length,
+            pendingApproval: next.filter((p) => p.status === 'Pending review').length,
+          });
+          return next;
+        });
+      } catch (err: any) {
+        alert(err?.message || 'Failed to update product');
+      } finally {
+        setIsAddModalOpen(false);
+        setEditingProduct(null);
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
     const newProduct: VendorProduct = {
       id: `prd-${Date.now()}`,
       title: formData.title,
@@ -453,10 +582,9 @@ export const VendorProductsPage: React.FC = () => {
       revenue: 'NPR 0',
       brand: formData.brand || 'Everest Vendor',
       updated_at: 'Just now',
-      image: formData.imageUrl || 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=600&auto=format&fit=crop&q=80',
-      images: [
-        formData.imageUrl || 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=600&auto=format&fit=crop&q=80',
-      ],
+      image: primaryImage,
+      images: allImages,
+      isAuthenticNepal: formData.isAuthenticNepal,
       description: formData.description || 'Quality product listed on Everest Pasal.',
       total_sold: 0,
       last_30_days_sold: 0,
@@ -473,7 +601,9 @@ export const VendorProductsPage: React.FC = () => {
         salePrice: formData.salePrice ? Number(formData.salePrice) : undefined,
         stock: stockNum,
         description: formData.description,
-        imageUrl: formData.imageUrl,
+        imageUrl: primaryImage,
+        images: allImages,
+        isAuthenticNepal: formData.isAuthenticNepal,
         publish: formData.publish,
       });
       if (created?.id) {
@@ -495,6 +625,7 @@ export const VendorProductsPage: React.FC = () => {
       return next;
     });
     setIsAddModalOpen(false);
+    setEditingProduct(null);
     setIsSubmitting(false);
     setFormData({
       title: '',
@@ -506,6 +637,8 @@ export const VendorProductsPage: React.FC = () => {
       stock: '',
       description: '',
       imageUrl: '',
+      images: [],
+      isAuthenticNepal: false,
       publish: true,
     });
   };
@@ -681,25 +814,6 @@ export const VendorProductsPage: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          {/* Demo toggle button to preview Empty State view easily */}
-          <button
-            onClick={() => setShowEmptyStateDemo((prev) => !prev)}
-            style={{
-              backgroundColor: showEmptyStateDemo ? '#FEE2E2' : '#F1F5F9',
-              color: showEmptyStateDemo ? '#DC2626' : '#475569',
-              border: '1px solid #E2E8F0',
-              padding: '8px 14px',
-              borderRadius: '8px',
-              fontSize: '12px',
-              fontWeight: 600,
-              cursor: 'pointer',
-              transition: 'all 0.15s',
-            }}
-            title="Toggle between Empty State and Table/Grid View"
-          >
-            {showEmptyStateDemo ? 'Show Products View' : 'Preview Empty State'}
-          </button>
-
           <button
             onClick={() => alert('Import CSV product catalog')}
             style={{
@@ -1957,7 +2071,7 @@ export const VendorProductsPage: React.FC = () => {
             >
               <div style={{ display: 'flex', gap: '10px' }}>
                 <button
-                  onClick={() => alert(`Editing ${quickViewProduct.title}`)}
+                  onClick={() => openEditProductModal(quickViewProduct)}
                   style={{
                     flex: 1,
                     backgroundColor: '#E11D48',
@@ -2184,8 +2298,10 @@ export const VendorProductsPage: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-              <h2 style={{ fontSize: '18px', fontWeight: 800, color: '#0F172A', margin: 0 }}>Add New Product</h2>
-              <button onClick={() => setIsAddModalOpen(false)} style={{ background: 'none', border: 'none', fontSize: '16px', color: '#94A3B8', cursor: 'pointer' }}>✕</button>
+              <h2 style={{ fontSize: '18px', fontWeight: 800, color: '#0F172A', margin: 0 }}>
+                {editingProduct ? 'Edit Product' : 'Add New Product'}
+              </h2>
+              <button onClick={() => { setIsAddModalOpen(false); setEditingProduct(null); }} style={{ background: 'none', border: 'none', fontSize: '16px', color: '#94A3B8', cursor: 'pointer' }}>✕</button>
             </div>
 
             <form onSubmit={handleCreateProduct} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -2257,13 +2373,16 @@ export const VendorProductsPage: React.FC = () => {
               <div>
                 <input
                   type="file"
+                  multiple
                   ref={productFileInputRef}
                   onChange={handleProductImageUpload}
                   accept="image/png,image/jpeg,image/webp"
                   style={{ display: 'none' }}
                 />
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                  <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>Product Image</label>
+                  <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>
+                    Product Images ({formData.images.length} selected)
+                  </label>
                   <button
                     type="button"
                     onClick={() => productFileInputRef.current?.click()}
@@ -2273,7 +2392,7 @@ export const VendorProductsPage: React.FC = () => {
                       color: '#1D4ED8',
                       border: '1px solid #BFDBFE',
                       borderRadius: '4px',
-                      padding: '3px 8px',
+                      padding: '4px 10px',
                       fontSize: '11px',
                       fontWeight: 600,
                       cursor: 'pointer',
@@ -2282,24 +2401,82 @@ export const VendorProductsPage: React.FC = () => {
                       gap: '4px',
                     }}
                   >
-                    <ImagePlus size={12} /> {isUploadingImage ? 'Uploading...' : 'Browse Image File'}
+                    <ImagePlus size={12} /> {isUploadingImage ? 'Uploading...' : 'Select Multiple Images'}
                   </button>
                 </div>
-                <input
-                  type="url"
-                  placeholder="Paste URL or click Browse above"
-                  value={formData.imageUrl}
-                  onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-                  style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
-                />
-                {formData.imageUrl && (
-                  <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <img
-                      src={formData.imageUrl}
-                      alt="Product preview"
-                      style={{ width: '48px', height: '48px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #E2E8F0' }}
-                    />
-                    <span style={{ fontSize: '11px', color: '#16A34A', fontWeight: 600 }}>Image ready</span>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <input
+                    type="url"
+                    placeholder="Paste image URL and click Add, or select multiple files above"
+                    value={formData.imageUrl}
+                    onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
+                    style={{ flex: 1, padding: '8px 12px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const url = formData.imageUrl.trim();
+                      if (!url) return;
+                      setFormData((prev) => ({
+                        ...prev,
+                        images: prev.images.includes(url) ? prev.images : [...prev.images, url],
+                        imageUrl: '',
+                      }));
+                    }}
+                    style={{
+                      backgroundColor: '#F1F5F9',
+                      color: '#0F172A',
+                      border: '1px solid #CBD5E1',
+                      borderRadius: '6px',
+                      padding: '0 12px',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Add URL
+                  </button>
+                </div>
+                {formData.images.length > 0 && (
+                  <div style={{ marginTop: '10px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                    {formData.images.map((imgUrl, idx) => (
+                      <div key={`${imgUrl}-${idx}`} style={{ position: 'relative', width: '56px', height: '56px' }}>
+                        <img
+                          src={imgUrl}
+                          alt={`Product preview ${idx + 1}`}
+                          style={{ width: '56px', height: '56px', objectFit: 'cover', borderRadius: '6px', border: idx === 0 ? '2px solid #E11D48' : '1px solid #E2E8F0' }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFormData((prev) => ({
+                              ...prev,
+                              images: prev.images.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          title="Remove image"
+                          style={{
+                            position: 'absolute',
+                            top: '-6px',
+                            right: '-6px',
+                            width: '18px',
+                            height: '18px',
+                            borderRadius: '50%',
+                            backgroundColor: '#EF4444',
+                            color: '#FFFFFF',
+                            border: 'none',
+                            fontSize: '10px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
@@ -2315,17 +2492,35 @@ export const VendorProductsPage: React.FC = () => {
                 />
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px' }}>
-                <input
-                  type="checkbox"
-                  id="publishCheck"
-                  checked={formData.publish}
-                  onChange={(e) => setFormData({ ...formData, publish: e.target.checked })}
-                  style={{ accentColor: '#E11D48', cursor: 'pointer' }}
-                />
-                <label htmlFor="publishCheck" style={{ fontSize: '13px', color: '#1E293B', cursor: 'pointer' }}>
-                  Publish to storefront immediately
-                </label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '6px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <input
+                    type="checkbox"
+                    id="authenticNepalCheck"
+                    checked={formData.isAuthenticNepal}
+                    onChange={(e) => setFormData({ ...formData, isAuthenticNepal: e.target.checked })}
+                    style={{ accentColor: '#DC143C', cursor: 'pointer' }}
+                  />
+                  <label htmlFor="authenticNepalCheck" style={{ fontSize: '13px', color: '#1E293B', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}>
+                    <svg width="12" height="14" viewBox="0 0 12 14" fill="none" aria-hidden="true">
+                      <path d="M1 1H11L6 6.5H10.5L1 13V1Z" fill="#DC143C" stroke="#003893" strokeWidth="1.2" strokeLinejoin="round" />
+                    </svg>
+                    Authentic Nepali Product (displays Nepal flag badge)
+                  </label>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <input
+                    type="checkbox"
+                    id="publishCheck"
+                    checked={formData.publish}
+                    onChange={(e) => setFormData({ ...formData, publish: e.target.checked })}
+                    style={{ accentColor: '#E11D48', cursor: 'pointer' }}
+                  />
+                  <label htmlFor="publishCheck" style={{ fontSize: '13px', color: '#1E293B', cursor: 'pointer' }}>
+                    Publish to storefront immediately
+                  </label>
+                </div>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '14px' }}>

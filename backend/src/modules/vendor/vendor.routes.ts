@@ -165,6 +165,32 @@ router.post('/products', async (req: Request, res: Response) => {
   }
 });
 
+router.put('/products/:id', async (req: Request, res: Response) => {
+  try {
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const merchantId = (req as any).merchantId;
+    const vendorRepo = new VendorRepository(companyCode);
+
+    const updated = await vendorRepo.updateProductListing(merchantId, String(req.params.id), req.body);
+    sendSuccess(res, updated, 'Product listing updated successfully', 200);
+  } catch (error: any) {
+    sendError(res, 'UPDATE_PRODUCT_FAILED', error.message, 400);
+  }
+});
+
+router.patch('/products/:id', async (req: Request, res: Response) => {
+  try {
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const merchantId = (req as any).merchantId;
+    const vendorRepo = new VendorRepository(companyCode);
+
+    const updated = await vendorRepo.updateProductListing(merchantId, String(req.params.id), req.body);
+    sendSuccess(res, updated, 'Product listing updated successfully', 200);
+  } catch (error: any) {
+    sendError(res, 'UPDATE_PRODUCT_FAILED', error.message, 400);
+  }
+});
+
 router.delete('/products/:id', async (req: Request, res: Response) => {
   try {
     const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
@@ -885,6 +911,19 @@ router.post('/customers/:id/notes', async (req: Request, res: Response) => {
     sendSuccess(res, result, 'Internal team note added to customer profile', 201);
   } catch (error: any) {
     sendError(res, 'ADD_CUSTOMER_NOTE_FAILED', error.message, 400);
+  }
+});
+
+router.get('/reviews', async (req: Request, res: Response) => {
+  try {
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const merchantId = (req as any).merchantId;
+    const vendorRepo = new VendorRepository(companyCode);
+
+    const data = await vendorRepo.getVendorReviews(merchantId);
+    sendSuccess(res, data, 'Vendor product reviews retrieved', 200);
+  } catch (error: any) {
+    sendError(res, 'FETCH_REVIEWS_FAILED', error.message, 500);
   }
 });
 

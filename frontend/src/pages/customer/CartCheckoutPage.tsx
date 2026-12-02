@@ -27,6 +27,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   const [selectedItemIds, setSelectedItemIds] = useState<Record<string, boolean>>({});
 
   // Promo Code State (Validated live against Backend Vendor/Admin/Platform Coupons)
+  const [showPromoBox, setShowPromoBox] = useState<boolean>(false);
   const [promoCode, setPromoCode] = useState<string>('');
   const [appliedPromoCode, setAppliedPromoCode] = useState<string>('');
   const [discountAmount, setDiscountAmount] = useState<number>(0);
@@ -1289,7 +1290,11 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                             flexShrink: 0,
                           }}
                         >
-                          📦
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                            <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                            <line x1="12" y1="22.08" x2="12" y2="12" />
+                          </svg>
                         </div>
                         <div>
                           <div style={{ fontSize: '13px', fontWeight: 700, color: '#111827' }}>
@@ -1751,43 +1756,88 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                     <span style={{ color: '#111827', fontWeight: 600 }}>Rs {shippingFee}</span>
                   </div>
 
-                  {/* Discount Code Input with Apply Button (Shown in Cart & Checkout) */}
+                  {/* Promo / Coupon Toggle & Collapsible Discount Code Box (Shown in Cart & Checkout) */}
                   {(step === 'cart' || step === 'checkout') && (
                     <div style={{ marginTop: '2px' }}>
-                      <div style={{ display: 'flex', gap: '8px' }}>
-                        <input
-                          type="text"
-                          placeholder="Enter Discount Code"
-                          value={promoCode}
-                          onChange={(e) => setPromoCode(e.target.value)}
-                          style={{
-                            flex: 1,
-                            padding: '8px 12px',
-                            borderRadius: '6px',
-                            border: '1px solid #CBD5E1',
-                            fontSize: '12px',
-                            outline: 'none',
-                          }}
-                        />
+                      {!showPromoBox && !appliedPromoCode ? (
                         <button
                           type="button"
-                          disabled={isApplyingPromo}
-                          onClick={handleApplyPromo}
+                          onClick={() => setShowPromoBox(true)}
                           style={{
-                            backgroundColor: '#EA9052',
-                            color: '#FFFFFF',
-                            border: 'none',
-                            padding: '8px 18px',
-                            borderRadius: '6px',
-                            fontSize: '12px',
+                            width: '100%',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: '9px 12px',
+                            borderRadius: '8px',
+                            border: '1px dashed #CBD5E1',
+                            backgroundColor: '#F8FAFC',
+                            color: '#1E293B',
+                            fontSize: '12.5px',
                             fontWeight: 600,
-                            cursor: isApplyingPromo ? 'wait' : 'pointer',
-                            opacity: isApplyingPromo ? 0.7 : 1,
+                            cursor: 'pointer',
+                            textAlign: 'left',
                           }}
                         >
-                          {isApplyingPromo ? 'Checking...' : 'Apply'}
+                          <span>Do you have any promo/coupon?</span>
+                          <span style={{ color: '#EA9052', fontWeight: 700, fontSize: '12px' }}>Click to apply</span>
                         </button>
-                      </div>
+                      ) : (
+                        <>
+                          <div style={{ display: 'flex', gap: '8px' }}>
+                            <input
+                              type="text"
+                              placeholder="Enter Discount Code"
+                              value={promoCode}
+                              onChange={(e) => setPromoCode(e.target.value)}
+                              style={{
+                                flex: 1,
+                                padding: '8px 12px',
+                                borderRadius: '6px',
+                                border: '1px solid #CBD5E1',
+                                fontSize: '12px',
+                                outline: 'none',
+                              }}
+                            />
+                            <button
+                              type="button"
+                              disabled={isApplyingPromo}
+                              onClick={handleApplyPromo}
+                              style={{
+                                backgroundColor: '#EA9052',
+                                color: '#FFFFFF',
+                                border: 'none',
+                                padding: '8px 18px',
+                                borderRadius: '6px',
+                                fontSize: '12px',
+                                fontWeight: 600,
+                                cursor: isApplyingPromo ? 'wait' : 'pointer',
+                                opacity: isApplyingPromo ? 0.7 : 1,
+                              }}
+                            >
+                              {isApplyingPromo ? 'Checking...' : 'Apply'}
+                            </button>
+                          </div>
+                          {!appliedPromoCode && (
+                            <button
+                              type="button"
+                              onClick={() => setShowPromoBox(false)}
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                color: '#64748B',
+                                fontSize: '11px',
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                marginTop: '4px',
+                                padding: 0,
+                              }}
+                            >
+                              Hide promo code box
+                            </button>
+                          )}
+                        </>
+                      )}
                       {promoMessage && (
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: '#059669', marginTop: '6px', fontWeight: 600 }}>
                           <span>✓ {promoMessage}</span>

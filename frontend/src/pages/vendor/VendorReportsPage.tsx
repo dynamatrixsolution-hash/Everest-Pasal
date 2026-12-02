@@ -57,9 +57,16 @@ export const VendorReportsPage: React.FC = () => {
           const rawProducts = Array.isArray(data.topPerformingProducts)
             ? data.topPerformingProducts
             : Array.isArray(data.topProducts)
-            ? data.topProducts
-            : [];
-          const icons = ['📺', '🎧', '🍳', '🔋', '📱', '📦'];
+              ? data.topProducts
+              : [];
+          const fallbackImages = [
+            '/images/cat_smartwatch.jpg',
+            '/images/cat_earbuds.jpg',
+            '/images/hero_tea_coffee.jpg',
+            '/images/cat_fashion.jpg',
+            '/images/product_dhaka_topi.jpg',
+            '/images/hero_pashmina.jpg',
+          ];
           const colors = [
             { bg: '#EFF6FF', text: '#1D4ED8' },
             { bg: '#FEF3C7', text: '#D97706' },
@@ -73,12 +80,12 @@ export const VendorReportsPage: React.FC = () => {
                 p.stockStatusType === 'low_stock' || p.stockStatus === 'LOW_STOCK'
                   ? 'low_stock'
                   : p.stockStatusType === 'out_of_stock' || p.stockStatus === 'OUT_OF_STOCK'
-                  ? 'out_of_stock'
-                  : 'in_stock';
+                    ? 'out_of_stock'
+                    : 'in_stock';
               return {
                 id: p.id || p.sku || `prod-${idx + 1}`,
                 rank: Number(p.rank || idx + 1),
-                icon: icons[idx % icons.length],
+                icon: p.image || p.imageUrl || fallbackImages[idx % fallbackImages.length],
                 name: p.name || 'Store Product',
                 sku: p.sku ? (String(p.sku).startsWith('SKU:') ? p.sku : `SKU: ${p.sku}`) : `SKU: EP-${idx + 1}`,
                 category: p.category || 'Catalog',
@@ -109,7 +116,7 @@ export const VendorReportsPage: React.FC = () => {
 
   const handleExport = (reportType: string, format: 'csv' | 'pdf') => {
     showToast(`Generating ${reportType.toUpperCase()} (${format.toUpperCase()})...`);
-    
+
     // Client-side instant document download
     const dateStr = new Date().toISOString().slice(0, 10);
     const headers = ['Rank', 'Product Name', 'SKU', 'Category', 'Units Sold', 'Revenue (NPR)', 'Gross Profit (NPR)', 'Trend'];
@@ -158,7 +165,7 @@ export const VendorReportsPage: React.FC = () => {
     }
 
     // Backend audit trail
-    ApiClient.post<any>('/api/v1/vendor/analytics/export', { reportType, format }).catch(() => {});
+    ApiClient.post<any>('/api/v1/vendor/analytics/export', { reportType, format }).catch(() => { });
   };
 
   const showToast = (msg: string) => {
@@ -309,8 +316,8 @@ export const VendorReportsPage: React.FC = () => {
   );
   const repeatBuyersPct = Number(
     overviewData?.customerInsights?.repeatBuyersPercentage ??
-      overviewData?.customerInsights?.returningBuyersPct ??
-      0
+    overviewData?.customerInsights?.returningBuyersPct ??
+    0
   );
   const repeatProfitSharePct = Number(
     overviewData?.customerInsights?.repeatBuyerProfitSharePercentage ?? 55.4
@@ -318,8 +325,8 @@ export const VendorReportsPage: React.FC = () => {
 
   const invValuation = Number(
     overviewData?.inventoryPerformance?.liveStockValuation ??
-      overviewData?.inventoryPerformance?.totalValue ??
-      0
+    overviewData?.inventoryPerformance?.totalValue ??
+    0
   );
   const invFormattedVal =
     overviewData?.inventoryPerformance?.formattedValuation ||
@@ -328,8 +335,8 @@ export const VendorReportsPage: React.FC = () => {
       : `NPR ${invValuation.toLocaleString()}`);
   const invTotalSkus = Number(
     overviewData?.inventoryPerformance?.totalSkus ??
-      overviewData?.inventoryPerformance?.inStockSkus ??
-      topProductsList.length
+    overviewData?.inventoryPerformance?.inStockSkus ??
+    topProductsList.length
   );
   const invLowStock = Number(overviewData?.inventoryPerformance?.lowStockSkus ?? 0);
   const invOutOfStock = Number(overviewData?.inventoryPerformance?.outOfStockSkus ?? 0);
@@ -667,8 +674,8 @@ export const VendorReportsPage: React.FC = () => {
                 {metricTab === 'orders'
                   ? `${kpiOrders.toLocaleString()} orders`
                   : metricTab === 'profit'
-                  ? `NPR ${kpiGrossProfit.toLocaleString()}`
-                  : `NPR ${Number(overviewData?.salesPerformance?.currentPeriodTotal ?? kpiSales).toLocaleString()}`}
+                    ? `NPR ${kpiGrossProfit.toLocaleString()}`
+                    : `NPR ${Number(overviewData?.salesPerformance?.currentPeriodTotal ?? kpiSales).toLocaleString()}`}
               </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#94A3B8' }}>
@@ -678,8 +685,8 @@ export const VendorReportsPage: React.FC = () => {
                 {metricTab === 'orders'
                   ? `${Math.round(kpiOrders * 0.85).toLocaleString()} orders`
                   : metricTab === 'profit'
-                  ? `NPR ${Math.round(kpiGrossProfit * 0.85).toLocaleString()}`
-                  : `NPR ${Number(overviewData?.salesPerformance?.previousPeriodTotal ?? Math.round(kpiSales * 0.85)).toLocaleString()}`}
+                    ? `NPR ${Math.round(kpiGrossProfit * 0.85).toLocaleString()}`
+                    : `NPR ${Number(overviewData?.salesPerformance?.previousPeriodTotal ?? Math.round(kpiSales * 0.85)).toLocaleString()}`}
               </span>
             </div>
           </div>
@@ -804,14 +811,14 @@ export const VendorReportsPage: React.FC = () => {
                 ins.type === 'warning'
                   ? '#EF4444'
                   : ins.type === 'info'
-                  ? '#3B82F6'
-                  : borderColors[idx % borderColors.length];
+                    ? '#3B82F6'
+                    : borderColors[idx % borderColors.length];
               const badge =
                 ins.type === 'warning'
                   ? badgeStyles[2]
                   : ins.type === 'info'
-                  ? badgeStyles[1]
-                  : badgeStyles[idx % badgeStyles.length];
+                    ? badgeStyles[1]
+                    : badgeStyles[idx % badgeStyles.length];
               return (
                 <div key={ins.id || idx} style={{ borderLeft: `3px solid ${bColor}`, paddingLeft: '12px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1100,7 +1107,11 @@ export const VendorReportsPage: React.FC = () => {
                     </td>
                     <td style={{ padding: '14px', whiteSpace: 'nowrap' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <span style={{ fontSize: '20px' }}>{p.icon}</span>
+                        <img
+                          src={p.icon}
+                          alt={p.name}
+                          style={{ width: '38px', height: '38px', borderRadius: '8px', objectFit: 'cover', border: '1px solid #E2E8F0', flexShrink: 0 }}
+                        />
                         <div>
                           <div style={{ fontWeight: 700, color: '#0F172A', fontSize: '13px' }}>
                             {p.name}
@@ -1147,14 +1158,14 @@ export const VendorReportsPage: React.FC = () => {
                             p.stockType === 'in_stock'
                               ? '#ECFDF5'
                               : p.stockType === 'low_stock'
-                              ? '#FEF2F2'
-                              : '#FEE2E2',
+                                ? '#FEF2F2'
+                                : '#FEE2E2',
                           color:
                             p.stockType === 'in_stock'
                               ? '#047857'
                               : p.stockType === 'low_stock'
-                              ? '#DC2626'
-                              : '#991B1B',
+                                ? '#DC2626'
+                                : '#991B1B',
                           padding: '4px 10px',
                           borderRadius: '12px',
                           fontSize: '11px',
