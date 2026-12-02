@@ -8,6 +8,7 @@ import { ApiClient } from '../../api/client.js';
 import { useRouter } from '../../router/index.js';
 import { Skeleton, SkeletonStatCards } from '../../components/Common/Skeleton.js';
 import { openExportDialog } from '../../utils/documentExport.js';
+import { Plus, Package, Clock, Tag, Store, Download, Star, MoreVertical, ArrowRight } from 'lucide-react';
 
 interface DashboardData {
   store?: {
@@ -81,6 +82,11 @@ interface DashboardData {
     unitsSold: number;
     revenue: number;
     image: string;
+  }>;
+  salesChart?: Array<{
+    day: string;
+    revenue: number;
+    orders: number;
   }>;
   storePerformance?: {
     storeViews: { value: number; trend: string };
@@ -182,34 +188,41 @@ export const VendorDashboardPage: React.FC<{ onNavigate?: (dest: string) => void
     const s = status.toLowerCase();
     if (s.includes('processing')) {
       return (
-        <span style={{ backgroundColor: '#E0F2FE', color: '#0284C7', fontSize: '11px', fontWeight: 600, padding: '2px 8px', borderRadius: '10px' }}>
+        <span style={{ backgroundColor: '#EFF6FF', color: '#0B4EA2', fontSize: '11px', fontWeight: 600, padding: '2px 7px', borderRadius: '4px' }}>
           Processing
         </span>
       );
     }
     if (s.includes('ready')) {
       return (
-        <span style={{ backgroundColor: '#DCFCE7', color: '#16A34A', fontSize: '11px', fontWeight: 600, padding: '2px 8px', borderRadius: '10px' }}>
+        <span style={{ backgroundColor: '#ECFDF5', color: '#059669', fontSize: '11px', fontWeight: 600, padding: '2px 7px', borderRadius: '4px' }}>
           Ready to ship
         </span>
       );
     }
-    if (s.includes('complete')) {
+    if (s.includes('complete') || s.includes('deliver')) {
       return (
-        <span style={{ backgroundColor: '#D1FAE5', color: '#059669', fontSize: '11px', fontWeight: 600, padding: '2px 8px', borderRadius: '10px' }}>
-          Completed
+        <span style={{ backgroundColor: '#ECFDF5', color: '#059669', fontSize: '11px', fontWeight: 600, padding: '2px 7px', borderRadius: '4px' }}>
+          {status}
         </span>
       );
     }
-    if (s.includes('pending')) {
+    if (s.includes('pending') || s.includes('confirm')) {
       return (
-        <span style={{ backgroundColor: '#FEF3C7', color: '#D97706', fontSize: '11px', fontWeight: 600, padding: '2px 8px', borderRadius: '10px' }}>
-          Pending
+        <span style={{ backgroundColor: '#FEF3C7', color: '#D97706', fontSize: '11px', fontWeight: 600, padding: '2px 7px', borderRadius: '4px' }}>
+          {status}
+        </span>
+      );
+    }
+    if (s.includes('cancel')) {
+      return (
+        <span style={{ backgroundColor: '#FEF2F2', color: '#DC2626', fontSize: '11px', fontWeight: 600, padding: '2px 7px', borderRadius: '4px' }}>
+          Cancelled
         </span>
       );
     }
     return (
-      <span style={{ backgroundColor: '#F1F5F9', color: '#475569', fontSize: '11px', fontWeight: 600, padding: '2px 8px', borderRadius: '10px' }}>
+      <span style={{ backgroundColor: '#F1F5F9', color: '#475569', fontSize: '11px', fontWeight: 600, padding: '2px 7px', borderRadius: '4px' }}>
         {status}
       </span>
     );
@@ -283,18 +296,61 @@ export const VendorDashboardPage: React.FC<{ onNavigate?: (dest: string) => void
     );
   }
 
+  const chartPoints =
+    Array.isArray(data?.salesChart) && data.salesChart.length > 0
+      ? data.salesChart
+      : [
+          { day: 'Mon', revenue: 0, orders: 0 },
+          { day: 'Tue', revenue: 0, orders: 0 },
+          { day: 'Wed', revenue: 0, orders: 0 },
+          { day: 'Thu', revenue: 0, orders: 0 },
+          { day: 'Fri', revenue: 0, orders: 0 },
+          { day: 'Sat', revenue: 0, orders: 0 },
+          { day: 'Sun', revenue: 0, orders: 0 },
+        ];
+  const maxChartRev = Math.max(1, ...chartPoints.map((pt) => Number(pt.revenue || 0)));
+  const chartSvgPoints = chartPoints.map((pt, idx) => {
+    const x = chartPoints.length > 1 ? 24 + (idx * 472) / (chartPoints.length - 1) : 260;
+    const y = 128 - (Number(pt.revenue || 0) / maxChartRev) * 96;
+    return { x, y, ...pt };
+  });
+  const linePath = chartSvgPoints.map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ');
+  const areaPath =
+    chartSvgPoints.length > 0
+      ? `${linePath} L ${chartSvgPoints[chartSvgPoints.length - 1].x.toFixed(1)} 136 L ${chartSvgPoints[0].x.toFixed(1)} 136 Z`
+      : '';
+  const totalOverviewBase = Math.max(
+    1,
+    orderOverview.total ||
+      orderOverview.newOrders +
+        orderOverview.processing +
+        orderOverview.readyToShip +
+        orderOverview.completed +
+        orderOverview.cancelled
+  );
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }}>
+      <style>{`
+        .ep-dash-split-main { display: grid; grid-template-columns: 1.85fr 1.15fr; gap: 12px; }
+        .ep-dash-split-tables { display: grid; grid-template-columns: 1.55fr 1fr; gap: 12px; }
+        @media (max-width: 1024px) {
+          .ep-dash-split-main, .ep-dash-split-tables { grid-template-columns: 1fr; }
+        }
+        .ep-dash-table-row:hover { background-color: #F8FAFC; }
+      `}</style>
+
+      {/* Header Row */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
         <div>
-          <h1 style={{ fontSize: '20px', fontWeight: 800, color: '#0F172A', margin: 0 }}>Seller Dashboard</h1>
+          <h1 style={{ fontSize: '20px', fontWeight: 600, color: '#0F172A', margin: 0, lineHeight: 1.25 }}>Seller Dashboard</h1>
           <p style={{ fontSize: '12px', color: '#64748B', margin: '2px 0 0 0' }}>Live store revenue, fulfillment queue, and top products</p>
         </div>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
           <select
             value={timeframe}
             onChange={(e) => setTimeframe(e.target.value as any)}
-            style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', backgroundColor: '#FFFFFF', fontSize: '12px', fontWeight: 600, color: '#334155', cursor: 'pointer' }}
+            style={{ height: '34px', padding: '0 10px', borderRadius: '5px', border: '1px solid #E2E8F0', backgroundColor: '#FFFFFF', fontSize: '12px', fontWeight: 500, color: '#0F172A', cursor: 'pointer', outline: 'none' }}
           >
             <option value="7d">Last 7 Days</option>
             <option value="30d">Last 30 Days</option>
@@ -316,397 +372,312 @@ export const VendorDashboardPage: React.FC<{ onNavigate?: (dest: string) => void
                 ],
               })
             }
-            style={{ padding: '7px 14px', borderRadius: '8px', border: '1px solid #CBD5E1', backgroundColor: '#FFFFFF', fontSize: '12px', fontWeight: 600, color: '#0F172A', cursor: 'pointer' }}
+            style={{ height: '34px', padding: '0 12px', borderRadius: '5px', border: '1px solid #E2E8F0', backgroundColor: '#FFFFFF', fontSize: '12px', fontWeight: 500, color: '#0F172A', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
           >
-            Export Summary
+            <Download size={14} color="#475569" />
+            <span>Export Summary</span>
           </button>
         </div>
       </div>
 
       {/* ========================================================================= */}
-      {/* ROW 1: TOP 5 KPI STAT CARDS */}
+      {/* ROW 1: TOP 5 COMPACT KPI CARDS */}
       {/* ========================================================================= */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '12px' }}>
-        {/* Card 1: Today's Revenue */}
-        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '8px', padding: '14px 16px', border: '1px solid #ECECEC', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '92px' }}>
-          <div style={{ fontSize: '10.5px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748B' }}>
-            TODAY'S REVENUE
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '10px' }}>
+        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '6px', padding: '12px 14px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '4px' }}>
+          <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.3px', color: '#64748B' }}>
+            Today&apos;s Revenue
           </div>
-          <div style={{ fontSize: '20px', fontWeight: 800, color: '#0F172A', margin: '4px 0' }}>
+          <div style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', lineHeight: 1.2 }}>
             {fmtNPR(kpis.todayRevenue)}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: '11px', fontWeight: 600, color: '#16A34A' }}>
-              ↑ {kpis.todayRevenueTrend}%
-            </span>
-            {/* Sparkline miniature bars */}
-            <div style={{ display: 'flex', alignItems: 'flex-end', gap: '2px', height: '14px' }}>
-              <span style={{ width: '2.5px', height: '5px', backgroundColor: '#60A5FA', borderRadius: '1px' }}></span>
-              <span style={{ width: '2.5px', height: '8px', backgroundColor: '#60A5FA', borderRadius: '1px' }}></span>
-              <span style={{ width: '2.5px', height: '11px', backgroundColor: '#3B82F6', borderRadius: '1px' }}></span>
-              <span style={{ width: '2.5px', height: '7px', backgroundColor: '#3B82F6', borderRadius: '1px' }}></span>
-              <span style={{ width: '2.5px', height: '14px', backgroundColor: '#1D4ED8', borderRadius: '1px' }}></span>
-            </div>
+          <div style={{ fontSize: '11px', fontWeight: 500, color: '#059669' }}>
+            ↑ {kpis.todayRevenueTrend}% vs prev. period
           </div>
         </div>
 
-        {/* Card 2: Total Orders */}
-        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '8px', padding: '14px 16px', border: '1px solid #ECECEC', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '92px' }}>
-          <div style={{ fontSize: '10.5px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748B' }}>
-            TOTAL ORDERS
+        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '6px', padding: '12px 14px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '4px' }}>
+          <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.3px', color: '#64748B' }}>
+            Total Orders
           </div>
-          <div style={{ fontSize: '20px', fontWeight: 800, color: '#0F172A', margin: '4px 0' }}>
+          <div style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', lineHeight: 1.2 }}>
             {kpis.totalOrders}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 600, color: '#DC2626' }}>
-              ↓ {kpis.totalOrdersTrend}%
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px' }}>
+            <span style={{ fontWeight: 500, color: kpis.totalOrdersTrend >= 0 ? '#059669' : '#DC2626' }}>
+              {kpis.totalOrdersTrend >= 0 ? '↑' : '↓'} {Math.abs(kpis.totalOrdersTrend)}%
             </span>
-            <span style={{ fontSize: '10.5px', color: '#94A3B8' }}>vs prev. period</span>
+            <span style={{ color: '#64748B' }}>vs prev. period</span>
           </div>
         </div>
 
-        {/* Card 3: Pending Orders (Highlighted Red Border) */}
-        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '8px', padding: '14px 16px', border: '1.5px solid #FCA5A5', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '92px' }}>
-          <div style={{ fontSize: '10.5px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#DC2626' }}>
-            PENDING ORDERS
+        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '6px', padding: '12px 14px', border: kpis.pendingOrders > 0 ? '1px solid #FCA5A5' : '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '4px' }}>
+          <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.3px', color: kpis.pendingOrders > 0 ? '#DC2626' : '#64748B' }}>
+            Pending Orders
           </div>
-          <div style={{ fontSize: '20px', fontWeight: 800, color: '#DC2626', margin: '4px 0' }}>
+          <div style={{ fontSize: '20px', fontWeight: 700, color: kpis.pendingOrders > 0 ? '#DC2626' : '#0F172A', lineHeight: 1.2 }}>
             {kpis.pendingOrders}
           </div>
-          <div style={{ fontSize: '10.5px', color: '#64748B' }}>
-            Requires processing
+          <div style={{ fontSize: '11px', color: '#64748B' }}>
+            {kpis.pendingOrders > 0 ? 'Requires processing' : 'Queue clear'}
           </div>
         </div>
 
-        {/* Card 4: Products Sold */}
-        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '8px', padding: '14px 16px', border: '1px solid #ECECEC', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '92px' }}>
-          <div style={{ fontSize: '10.5px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748B' }}>
-            PRODUCTS SOLD
+        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '6px', padding: '12px 14px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '4px' }}>
+          <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.3px', color: '#64748B' }}>
+            Products Sold
           </div>
-          <div style={{ fontSize: '20px', fontWeight: 800, color: '#0F172A', margin: '4px 0' }}>
+          <div style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', lineHeight: 1.2 }}>
             {kpis.productsSold}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 600, color: '#16A34A' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px' }}>
+            <span style={{ fontWeight: 500, color: '#059669' }}>
               ↑ {kpis.productsSoldTrend}%
             </span>
-            <span style={{ fontSize: '10.5px', color: '#94A3B8' }}>vs prev. period</span>
+            <span style={{ color: '#64748B' }}>vs prev. period</span>
           </div>
         </div>
 
-        {/* Card 5: Store Rating */}
-        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '8px', padding: '14px 16px', border: '1px solid #ECECEC', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '92px' }}>
-          <div style={{ fontSize: '10.5px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748B' }}>
-            STORE RATING
+        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '6px', padding: '12px 14px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '4px' }}>
+          <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.3px', color: '#64748B' }}>
+            Store Rating
           </div>
-          <div style={{ fontSize: '20px', fontWeight: 800, color: '#0F172A', margin: '4px 0' }}>
+          <div style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', lineHeight: 1.2 }}>
             {kpis.rating} / 5
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', gap: '2px', color: '#F59E0B', fontSize: '12px' }}>
-              <span>★</span><span>★</span><span>★</span><span>★</span><span>★</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+            <div style={{ display: 'flex', gap: '2px', alignItems: 'center' }}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <Star key={n} size={12} fill={n <= Math.round(kpis.rating) ? '#F4A261' : 'none'} color="#F4A261" />
+              ))}
             </div>
-            <span style={{ fontSize: '10.5px', color: '#94A3B8' }}>({kpis.reviewsCount} reviews)</span>
+            <span style={{ fontSize: '11px', color: '#64748B' }}>({kpis.reviewsCount} reviews)</span>
           </div>
         </div>
       </div>
 
       {/* ========================================================================= */}
-      {/* ROW 2: QUICK ACTIONS */}
+      {/* ROW 2: COMPACT QUICK ACTIONS */}
       {/* ========================================================================= */}
-      <div>
-        <div style={{ fontSize: '11.5px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px', color: '#0F172A', marginBottom: '8px' }}>
-          QUICK ACTIONS
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '10px' }}>
-          {/* Action 1: Add product (Red button) */}
-          <button
-            onClick={() => handleNav('/vendor/products')}
-            style={{
-              backgroundColor: '#E11D48',
-              borderRadius: '6px',
-              padding: '10px 14px',
-              color: '#FFFFFF',
-              border: 'none',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              fontSize: '12.5px',
-              fontWeight: 600,
-              boxShadow: '0 1px 2px rgba(225, 29, 72, 0.2)',
-            }}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="12" y1="5" x2="12" y2="19"></line>
-              <line x1="5" y1="12" x2="19" y2="12"></line>
-            </svg>
-            <span>Add product</span>
-          </button>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '8px' }}>
+        <button
+          onClick={() => handleNav('/vendor/products')}
+          style={{
+            backgroundColor: '#0B4EA2',
+            borderRadius: '5px',
+            padding: '8px 12px',
+            color: '#FFFFFF',
+            border: '1px solid #0B4EA2',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            fontSize: '12px',
+            fontWeight: 600,
+          }}
+        >
+          <Plus size={14} />
+          <span>Add product</span>
+        </button>
 
-          {/* Action 2: Create order */}
-          <button
-            onClick={() => handleNav('/vendor/orders')}
-            style={{
-              backgroundColor: '#FFFFFF',
-              borderRadius: '6px',
-              padding: '10px 14px',
-              color: '#1E293B',
-              border: '1px solid #E2E8F0',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              fontSize: '12.5px',
-              fontWeight: 500,
-            }}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="12" y1="5" x2="12" y2="19"></line>
-              <line x1="5" y1="12" x2="19" y2="12"></line>
-            </svg>
-            <span>Create order</span>
-          </button>
+        <button
+          onClick={() => handleNav('/vendor/orders')}
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderRadius: '5px',
+            padding: '8px 12px',
+            color: '#0F172A',
+            border: '1px solid #E2E8F0',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            fontSize: '12px',
+            fontWeight: 500,
+          }}
+        >
+          <Plus size={14} color="#64748B" />
+          <span>Create order</span>
+        </button>
 
-          {/* Action 3: Update inventory */}
-          <button
-            onClick={() => handleNav('/vendor/inventory')}
-            style={{
-              backgroundColor: '#FFFFFF',
-              borderRadius: '6px',
-              padding: '10px 14px',
-              color: '#1E293B',
-              border: '1px solid #E2E8F0',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              fontSize: '12.5px',
-              fontWeight: 500,
-            }}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
-            </svg>
-            <span>Update inventory</span>
-          </button>
+        <button
+          onClick={() => handleNav('/vendor/inventory')}
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderRadius: '5px',
+            padding: '8px 12px',
+            color: '#0F172A',
+            border: '1px solid #E2E8F0',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            fontSize: '12px',
+            fontWeight: 500,
+          }}
+        >
+          <Package size={14} color="#64748B" />
+          <span>Update inventory</span>
+        </button>
 
-          {/* Action 4: View pending */}
-          <button
-            onClick={() => handleNav('/vendor/orders')}
-            style={{
-              backgroundColor: '#FFFFFF',
-              borderRadius: '6px',
-              padding: '10px 14px',
-              color: '#1E293B',
-              border: '1px solid #E2E8F0',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              fontSize: '12.5px',
-              fontWeight: 500,
-            }}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="10"></circle>
-              <polyline points="12 6 12 12 16 14"></polyline>
-            </svg>
-            <span>View pending</span>
-          </button>
+        <button
+          onClick={() => handleNav('/vendor/orders')}
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderRadius: '5px',
+            padding: '8px 12px',
+            color: '#0F172A',
+            border: '1px solid #E2E8F0',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            fontSize: '12px',
+            fontWeight: 500,
+          }}
+        >
+          <Clock size={14} color="#64748B" />
+          <span>View pending</span>
+        </button>
 
-          {/* Action 5: Create promotion */}
-          <button
-            onClick={() => handleNav('/vendor/promotions')}
-            style={{
-              backgroundColor: '#FFFFFF',
-              borderRadius: '6px',
-              padding: '10px 14px',
-              color: '#1E293B',
-              border: '1px solid #E2E8F0',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              fontSize: '12.5px',
-              fontWeight: 500,
-            }}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
-              <line x1="7" y1="7" x2="7.01" y2="7"></line>
-            </svg>
-            <span>Create promotion</span>
-          </button>
+        <button
+          onClick={() => handleNav('/vendor/promotions')}
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderRadius: '5px',
+            padding: '8px 12px',
+            color: '#0F172A',
+            border: '1px solid #E2E8F0',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            fontSize: '12px',
+            fontWeight: 500,
+          }}
+        >
+          <Tag size={14} color="#64748B" />
+          <span>Create promotion</span>
+        </button>
 
-          {/* Action 6: View storefront */}
-          <button
-            onClick={() => handleNav('/')}
-            style={{
-              backgroundColor: '#FFFFFF',
-              borderRadius: '6px',
-              padding: '10px 14px',
-              color: '#1E293B',
-              border: '1px solid #E2E8F0',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              fontSize: '12.5px',
-              fontWeight: 500,
-            }}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-              <polyline points="9 22 9 12 15 12 15 22"></polyline>
-            </svg>
-            <span>View storefront</span>
-          </button>
-        </div>
+        <button
+          onClick={() => handleNav('/')}
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderRadius: '5px',
+            padding: '8px 12px',
+            color: '#0F172A',
+            border: '1px solid #E2E8F0',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            fontSize: '12px',
+            fontWeight: 500,
+          }}
+        >
+          <Store size={14} color="#64748B" />
+          <span>View storefront</span>
+        </button>
       </div>
 
       {/* ========================================================================= */}
       {/* ROW 3: SALES OVERVIEW + (NEEDS ATTENTION & ORDER OVERVIEW) */}
       {/* ========================================================================= */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.9fr 1.1fr', gap: '14px' }}>
-        {/* Left: Sales overview chart */}
-        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '8px', padding: '18px 20px', border: '1px solid #ECECEC', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <div className="ep-dash-split-main">
+        {/* Left: Data-driven Sales overview chart */}
+        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '6px', padding: '14px 16px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
             <div>
-              <h2 style={{ fontSize: '15px', fontWeight: 700, color: '#0F172A', margin: 0 }}>Sales overview</h2>
-              <p style={{ fontSize: '11.5px', color: '#64748B', margin: '2px 0 0 0' }}>Track your store performance</p>
+              <h2 style={{ fontSize: '14.5px', fontWeight: 600, color: '#0F172A', margin: 0 }}>Sales overview</h2>
+              <p style={{ fontSize: '11.5px', color: '#64748B', margin: '2px 0 0 0' }}>Daily store revenue and order volume</p>
             </div>
-            {/* Filter buttons */}
             <div style={{ display: 'flex', gap: '4px' }}>
-              <button
-                onClick={() => setTimeframe('7d')}
-                style={{
-                  border: 'none',
-                  backgroundColor: timeframe === '7d' ? '#1A56DB' : 'transparent',
-                  color: timeframe === '7d' ? '#FFFFFF' : '#64748B',
-                  fontWeight: timeframe === '7d' ? 600 : 500,
-                  fontSize: '11px',
-                  padding: '4px 10px',
-                  borderRadius: '4px',
-                  cursor: 'pointer',
-                }}
-              >
-                Last 7 days
-              </button>
-              <button
-                onClick={() => setTimeframe('30d')}
-                style={{
-                  border: 'none',
-                  backgroundColor: timeframe === '30d' ? '#1A56DB' : 'transparent',
-                  color: timeframe === '30d' ? '#FFFFFF' : '#64748B',
-                  fontWeight: timeframe === '30d' ? 600 : 500,
-                  fontSize: '11px',
-                  padding: '4px 10px',
-                  borderRadius: '4px',
-                  cursor: 'pointer',
-                }}
-              >
-                Last 30 days
-              </button>
-              <button
-                onClick={() => setTimeframe('month')}
-                style={{
-                  border: 'none',
-                  backgroundColor: timeframe === 'month' ? '#1A56DB' : 'transparent',
-                  color: timeframe === 'month' ? '#FFFFFF' : '#64748B',
-                  fontWeight: timeframe === 'month' ? 600 : 500,
-                  fontSize: '11px',
-                  padding: '4px 10px',
-                  borderRadius: '4px',
-                  cursor: 'pointer',
-                }}
-              >
-                This month
-              </button>
+              {([
+                { id: '7d', label: 'Last 7 days' },
+                { id: '30d', label: 'Last 30 days' },
+                { id: 'month', label: 'This month' },
+              ] as const).map((tf) => (
+                <button
+                  key={tf.id}
+                  onClick={() => setTimeframe(tf.id)}
+                  style={{
+                    border: timeframe === tf.id ? '1px solid #0B4EA2' : '1px solid #E2E8F0',
+                    backgroundColor: timeframe === tf.id ? '#0B4EA2' : '#FFFFFF',
+                    color: timeframe === tf.id ? '#FFFFFF' : '#475569',
+                    fontWeight: timeframe === tf.id ? 600 : 500,
+                    fontSize: '11px',
+                    padding: '4px 9px',
+                    borderRadius: '4px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {tf.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* SVG Chart exactly as in user image */}
-          <div style={{ height: '175px', width: '100%', position: 'relative', margin: '12px 0 4px 0' }}>
-            <svg viewBox="0 0 520 160" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
-              {/* L-shaped line matching image */}
-              <path
-                d="M 60 70 L 60 125 L 360 125"
-                fill="none"
-                stroke="#1A56DB"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-
-              {/* Smooth spline wave */}
-              <path
-                d="M 125 110 C 160 85, 200 100, 240 105 C 280 110, 320 85, 360 75"
-                fill="none"
-                stroke="#1A56DB"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-
-              {/* Data points matching image layout */}
-              <circle cx="20" cy="98" r="2.5" fill="#1A56DB" />
-              <circle cx="75" cy="84" r="2.5" fill="#1A56DB" />
-              <circle cx="140" cy="92" r="2.5" fill="#1A56DB" />
-              <circle cx="230" cy="65" r="2.5" fill="#1A56DB" />
-              <circle cx="305" cy="78" r="2.5" fill="#1A56DB" />
-              <circle cx="365" cy="52" r="2.5" fill="#1A56DB" />
-              <circle cx="420" cy="60" r="2.5" fill="#1A56DB" />
+          <div style={{ height: '155px', width: '100%', position: 'relative', margin: '10px 0 4px 0' }}>
+            <svg viewBox="0 0 520 148" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
+              <defs>
+                <linearGradient id="epDashSalesFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#0B4EA2" stopOpacity="0.14" />
+                  <stop offset="100%" stopColor="#0B4EA2" stopOpacity="0.01" />
+                </linearGradient>
+              </defs>
+              {[32, 66, 100, 136].map((yPos) => (
+                <line key={yPos} x1="20" y1={yPos} x2="500" y2={yPos} stroke="#F1F5F9" strokeWidth="1" />
+              ))}
+              {areaPath && <path d={areaPath} fill="url(#epDashSalesFill)" />}
+              {linePath && <path d={linePath} fill="none" stroke="#0B4EA2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />}
+              {chartSvgPoints.map((pt) => (
+                <g key={pt.day}>
+                  <circle cx={pt.x} cy={pt.y} r="3.5" fill="#FFFFFF" stroke="#0B4EA2" strokeWidth="2" />
+                  <title>{`${pt.day}: ${fmtNPR(Number(pt.revenue || 0))} (${pt.orders} orders)`}</title>
+                </g>
+              ))}
             </svg>
           </div>
 
-          {/* X Axis labels */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10.5px', color: '#94A3B8', padding: '0 10px' }}>
-            <span>Mon</span>
-            <span>Tue</span>
-            <span>Wed</span>
-            <span>Thu</span>
-            <span>Fri</span>
-            <span>Sat</span>
-            <span>Sun</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#64748B', padding: '0 8px' }}>
+            {chartPoints.map((pt) => (
+              <span key={pt.day}>{pt.day}</span>
+            ))}
           </div>
 
-          {/* Legend */}
-          <div style={{ display: 'flex', gap: '16px', marginTop: '12px', fontSize: '11px', color: '#64748B' }}>
+          <div style={{ display: 'flex', gap: '16px', marginTop: '10px', paddingTop: '8px', borderTop: '1px solid #F1F5F9', fontSize: '11px', color: '#64748B' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#1A56DB' }}></span>
-              <span style={{ fontWeight: 600, color: '#0F172A' }}>Revenue (NPR)</span>
+              <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#0B4EA2' }}></span>
+              <span style={{ fontWeight: 500, color: '#0F172A' }}>Revenue (NPR)</span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <span>Orders count</span>
+            <div>
+              Total: <strong style={{ color: '#0F172A' }}>{fmtNPR(chartPoints.reduce((s, p) => s + Number(p.revenue || 0), 0))}</strong>
             </div>
           </div>
         </div>
 
         {/* Right: Needs Attention & Order Overview Stack */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          {/* Top: Needs attention (Red border) */}
-          <div style={{ backgroundColor: '#FFFFFF', borderRadius: '8px', padding: '14px 16px', border: '1.5px solid #FCA5A5' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={{ backgroundColor: '#FFFFFF', borderRadius: '6px', padding: '12px 14px', border: needsAttentionList.some((n) => n.type === 'warning') ? '1px solid #FCA5A5' : '1px solid #E2E8F0' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#DC2626' }}></span>
-              <h3 style={{ fontSize: '13.5px', fontWeight: 700, color: '#0F172A', margin: 0 }}>Needs attention</h3>
+              <h3 style={{ fontSize: '13.5px', fontWeight: 600, color: '#0F172A', margin: 0 }}>Needs attention</h3>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '11.5px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '11.5px' }}>
               {needsAttentionList.map((item) => (
-                <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div style={{ color: '#334155' }}>
-                    • {item.text.replace('• ', '')}
-                  </div>
+                <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                  <div style={{ color: '#475569' }}>{item.text.replace('• ', '')}</div>
                   <span
                     onClick={() => handleNav(item.actionUrl)}
-                    style={{ color: '#1A56DB', fontWeight: 600, cursor: 'pointer', fontSize: '11px' }}
+                    style={{ color: '#0B4EA2', fontWeight: 600, cursor: 'pointer', fontSize: '11px', whiteSpace: 'nowrap' }}
                   >
                     {item.actionLabel}
                   </span>
@@ -715,75 +686,40 @@ export const VendorDashboardPage: React.FC<{ onNavigate?: (dest: string) => void
             </div>
           </div>
 
-          {/* Bottom: Order overview */}
-          <div style={{ backgroundColor: '#FFFFFF', borderRadius: '8px', padding: '14px 16px', border: '1px solid #ECECEC' }}>
-            <h3 style={{ fontSize: '13.5px', fontWeight: 700, color: '#0F172A', margin: '0 0 10px 0' }}>Order overview</h3>
-            
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {/* New orders */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#334155', width: '100px' }}>
-                  <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#2563EB' }}></span>
-                  New orders
-                </div>
-                <div style={{ flex: 1, margin: '0 10px', height: '4px', backgroundColor: '#F1F5F9', borderRadius: '2px', overflow: 'hidden' }}>
-                  <div style={{ width: '15%', height: '100%', backgroundColor: '#2563EB', borderRadius: '2px' }}></div>
-                </div>
-                <span style={{ fontWeight: 600, color: '#0F172A', width: '16px', textAlign: 'right' }}>{orderOverview.newOrders}</span>
-              </div>
+          <div style={{ backgroundColor: '#FFFFFF', borderRadius: '6px', padding: '12px 14px', border: '1px solid #E2E8F0', flex: 1 }}>
+            <h3 style={{ fontSize: '13.5px', fontWeight: 600, color: '#0F172A', margin: '0 0 8px 0' }}>Order overview</h3>
 
-              {/* Processing */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#334155', width: '100px' }}>
-                  <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#1E40AF' }}></span>
-                  Processing
-                </div>
-                <div style={{ flex: 1, margin: '0 10px', height: '4px', backgroundColor: '#F1F5F9', borderRadius: '2px', overflow: 'hidden' }}>
-                  <div style={{ width: '30%', height: '100%', backgroundColor: '#1E40AF', borderRadius: '2px' }}></div>
-                </div>
-                <span style={{ fontWeight: 600, color: '#0F172A', width: '16px', textAlign: 'right' }}>{orderOverview.processing}</span>
-              </div>
-
-              {/* Ready to ship */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#334155', width: '100px' }}>
-                  <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#16A34A' }}></span>
-                  Ready to ship
-                </div>
-                <div style={{ flex: 1, margin: '0 10px', height: '4px', backgroundColor: '#F1F5F9', borderRadius: '2px', overflow: 'hidden' }}>
-                  <div style={{ width: '22%', height: '100%', backgroundColor: '#16A34A', borderRadius: '2px' }}></div>
-                </div>
-                <span style={{ fontWeight: 600, color: '#0F172A', width: '16px', textAlign: 'right' }}>{orderOverview.readyToShip}</span>
-              </div>
-
-              {/* Completed */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#334155', width: '100px' }}>
-                  <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#475569' }}></span>
-                  Completed
-                </div>
-                <div style={{ flex: 1, margin: '0 10px', height: '4px', backgroundColor: '#F1F5F9', borderRadius: '2px', overflow: 'hidden' }}>
-                  <div style={{ width: '75%', height: '100%', backgroundColor: '#475569', borderRadius: '2px' }}></div>
-                </div>
-                <span style={{ fontWeight: 600, color: '#0F172A', width: '16px', textAlign: 'right' }}>{orderOverview.completed}</span>
-              </div>
-
-              {/* Cancelled */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#334155', width: '100px' }}>
-                  <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#DC2626' }}></span>
-                  Cancelled
-                </div>
-                <div style={{ flex: 1, margin: '0 10px', height: '4px', backgroundColor: '#F1F5F9', borderRadius: '2px', overflow: 'hidden' }}>
-                  <div style={{ width: '6%', height: '100%', backgroundColor: '#DC2626', borderRadius: '2px' }}></div>
-                </div>
-                <span style={{ fontWeight: 600, color: '#0F172A', width: '16px', textAlign: 'right' }}>{orderOverview.cancelled}</span>
-              </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+              {[
+                { label: 'New orders', count: orderOverview.newOrders, color: '#0B4EA2' },
+                { label: 'Processing', count: orderOverview.processing, color: '#0A3871' },
+                { label: 'Ready to ship', count: orderOverview.readyToShip, color: '#059669' },
+                { label: 'Completed', count: orderOverview.completed, color: '#475569' },
+                { label: 'Cancelled', count: orderOverview.cancelled, color: '#DC2626' },
+              ].map((row) => {
+                const pct = Math.min(100, Math.round((row.count / totalOverviewBase) * 100));
+                return (
+                  <div key={row.label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#475569', width: '100px' }}>
+                      <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: row.color }}></span>
+                      {row.label}
+                    </div>
+                    <div style={{ flex: 1, margin: '0 10px', height: '4px', backgroundColor: '#F1F5F9', borderRadius: '2px', overflow: 'hidden' }}>
+                      <div style={{ width: `${pct}%`, height: '100%', backgroundColor: row.color, borderRadius: '2px' }}></div>
+                    </div>
+                    <span style={{ fontWeight: 600, color: '#0F172A', width: '20px', textAlign: 'right' }}>{row.count}</span>
+                  </div>
+                );
+              })}
             </div>
 
             <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid #F1F5F9' }}>
-              <span onClick={() => handleNav('/vendor/orders')} style={{ color: '#1A56DB', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}>
-                View all orders →
+              <span
+                onClick={() => handleNav('/vendor/orders')}
+                style={{ color: '#0B4EA2', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+              >
+                <span>View all orders</span>
+                <ArrowRight size={12} />
               </span>
             </div>
           </div>
@@ -793,56 +729,60 @@ export const VendorDashboardPage: React.FC<{ onNavigate?: (dest: string) => void
       {/* ========================================================================= */}
       {/* ROW 4: RECENT ORDERS TABLE + TOP-SELLING PRODUCTS */}
       {/* ========================================================================= */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.9fr 1.1fr', gap: '14px' }}>
+      <div className="ep-dash-split-tables">
         {/* Left: Recent Orders Table */}
-        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '8px', padding: '16px 20px', border: '1px solid #ECECEC' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-            <h2 style={{ fontSize: '14.5px', fontWeight: 700, color: '#0F172A', margin: 0 }}>Recent orders</h2>
-            <span onClick={() => handleNav('/vendor/orders')} style={{ color: '#1A56DB', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer' }}>
-              View all orders →
+        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '6px', padding: '14px 16px', border: '1px solid #E2E8F0' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+            <h2 style={{ fontSize: '14.5px', fontWeight: 600, color: '#0F172A', margin: 0 }}>Recent orders</h2>
+            <span
+              onClick={() => handleNav('/vendor/orders')}
+              style={{ color: '#0B4EA2', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+            >
+              <span>View all orders</span>
+              <ArrowRight size={12} />
             </span>
           </div>
 
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
               <thead>
-                <tr style={{ color: '#94A3B8', textAlign: 'left', borderBottom: '1px solid #F1F5F9', fontSize: '10.5px' }}>
-                  <th style={{ padding: '6px 8px 8px 0', fontWeight: 600 }}>Order ID</th>
-                  <th style={{ padding: '6px 8px 8px 0', fontWeight: 600 }}>Customer</th>
-                  <th style={{ padding: '6px 8px 8px 0', fontWeight: 600 }}>Items</th>
-                  <th style={{ padding: '6px 8px 8px 0', fontWeight: 600 }}>Total</th>
-                  <th style={{ padding: '6px 8px 8px 0', fontWeight: 600 }}>Status</th>
-                  <th style={{ padding: '6px 8px 8px 0', fontWeight: 600 }}>Date</th>
-                  <th style={{ padding: '6px 0 8px 0', fontWeight: 600, textAlign: 'right' }}>Actions</th>
+                <tr style={{ color: '#64748B', textAlign: 'left', borderBottom: '1px solid #E2E8F0', fontSize: '11px' }}>
+                  <th style={{ padding: '8px 8px 8px 0', fontWeight: 600 }}>Order ID</th>
+                  <th style={{ padding: '8px', fontWeight: 600 }}>Customer</th>
+                  <th style={{ padding: '8px', fontWeight: 600 }}>Items</th>
+                  <th style={{ padding: '8px', fontWeight: 600 }}>Total</th>
+                  <th style={{ padding: '8px', fontWeight: 600 }}>Status</th>
+                  <th style={{ padding: '8px', fontWeight: 600 }}>Date</th>
+                  <th style={{ padding: '8px 0 8px 8px', fontWeight: 600, textAlign: 'right' }}>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {recentOrdersList.length === 0 ? (
                   <tr>
-                    <td colSpan={7} style={{ padding: '24px 0', textAlign: 'center', color: '#64748B', fontSize: '12px' }}>
+                    <td colSpan={7} style={{ padding: '20px 0', textAlign: 'center', color: '#64748B', fontSize: '12px' }}>
                       No orders received for this store yet.
                     </td>
                   </tr>
                 ) : (
                   recentOrdersList.map((o) => (
-                    <tr key={o.id || o.order_no} style={{ borderBottom: '1px solid #F8FAFC' }}>
-                      <td style={{ padding: '10px 8px 10px 0', fontWeight: 600, color: '#0F172A', cursor: 'pointer' }} onClick={() => handleNav(`/vendor/orders?id=${o.id}`)}>
+                    <tr key={o.id || o.order_no} className="ep-dash-table-row" style={{ borderBottom: '1px solid #F1F5F9' }}>
+                      <td style={{ padding: '9px 8px 9px 0', fontWeight: 600, color: '#0F172A', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => handleNav(`/vendor/orders?id=${o.id}`)}>
                         #{o.order_no}
                       </td>
-                      <td style={{ padding: '10px 8px 10px 0', fontWeight: 500, color: '#1E293B' }}>
+                      <td style={{ padding: '9px 8px', fontWeight: 500, color: '#0F172A', whiteSpace: 'nowrap' }}>
                         {o.customer_name}
                       </td>
-                      <td style={{ padding: '10px 8px 10px 0', color: '#0F172A' }}>
+                      <td style={{ padding: '9px 8px', color: '#0F172A' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           {o.product_image && (
                             <img
                               src={o.product_image}
                               alt={o.product_name || 'Ordered product'}
-                              style={{ width: '28px', height: '28px', borderRadius: '5px', objectFit: 'cover', border: '1px solid #E2E8F0', flexShrink: 0 }}
+                              style={{ width: '28px', height: '28px', borderRadius: '4px', objectFit: 'cover', border: '1px solid #E2E8F0', flexShrink: 0 }}
                             />
                           )}
                           <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: '12px', fontWeight: 600, color: '#0F172A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '150px' }}>
+                            <div style={{ fontSize: '12px', fontWeight: 500, color: '#0F172A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '140px' }}>
                               {o.product_name || `${o.items_count} item${o.items_count > 1 ? 's' : ''}`}
                             </div>
                             <div style={{ fontSize: '10.5px', color: '#64748B' }}>
@@ -851,17 +791,24 @@ export const VendorDashboardPage: React.FC<{ onNavigate?: (dest: string) => void
                           </div>
                         </div>
                       </td>
-                      <td style={{ padding: '10px 8px 10px 0', fontWeight: 600, color: '#0F172A' }}>
+                      <td style={{ padding: '9px 8px', fontWeight: 600, color: '#0F172A', whiteSpace: 'nowrap' }}>
                         {fmtNPR(Number(o.total_amount))}
                       </td>
-                      <td style={{ padding: '10px 8px 10px 0' }}>
+                      <td style={{ padding: '9px 8px', whiteSpace: 'nowrap' }}>
                         {renderStatusBadge(o.status)}
                       </td>
-                      <td style={{ padding: '10px 8px 10px 0', color: '#64748B', fontSize: '11px' }}>
+                      <td style={{ padding: '9px 8px', color: '#64748B', fontSize: '11px', whiteSpace: 'nowrap' }}>
                         {o.created_at}
                       </td>
-                      <td style={{ padding: '10px 0 10px 0', textAlign: 'right', color: '#94A3B8', cursor: 'pointer', fontSize: '14px' }}>
-                        ⋮
+                      <td style={{ padding: '9px 0 9px 8px', textAlign: 'right' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleNav(`/vendor/orders?id=${o.id}`)}
+                          title="View order"
+                          style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', padding: '2px', display: 'inline-flex', alignItems: 'center' }}
+                        >
+                          <MoreVertical size={14} />
+                        </button>
                       </td>
                     </tr>
                   ))
@@ -872,24 +819,28 @@ export const VendorDashboardPage: React.FC<{ onNavigate?: (dest: string) => void
         </div>
 
         {/* Right: Top-selling products */}
-        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '8px', padding: '16px', border: '1px solid #ECECEC' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-            <h2 style={{ fontSize: '13.5px', fontWeight: 700, color: '#0F172A', margin: 0 }}>Top-selling products</h2>
-            <span onClick={() => handleNav('/vendor/reports')} style={{ color: '#1A56DB', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer' }}>
-              View analytics →
+        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '6px', padding: '14px 16px', border: '1px solid #E2E8F0' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+            <h2 style={{ fontSize: '14.5px', fontWeight: 600, color: '#0F172A', margin: 0 }}>Top-selling products</h2>
+            <span
+              onClick={() => handleNav('/vendor/reports')}
+              style={{ color: '#0B4EA2', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+            >
+              <span>View analytics</span>
+              <ArrowRight size={12} />
             </span>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '9px' }}>
             {topProductsList.length === 0 ? (
               <div style={{ padding: '20px 0', textAlign: 'center', color: '#64748B', fontSize: '12px' }}>
                 No products sold yet. Add products to your store catalog.
               </div>
             ) : (
               topProductsList.map((p) => (
-                <div key={p.rank} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <span style={{ fontSize: '12px', fontWeight: 600, color: '#64748B', width: '10px' }}>{p.rank}</span>
+                <div key={p.rank} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', paddingBottom: '8px', borderBottom: '1px solid #F1F5F9' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                    <span style={{ fontSize: '12px', fontWeight: 600, color: '#64748B', width: '12px', flexShrink: 0 }}>{p.rank}</span>
                     <div
                       style={{
                         width: '32px',
@@ -913,12 +864,12 @@ export const VendorDashboardPage: React.FC<{ onNavigate?: (dest: string) => void
                         }}
                       />
                     </div>
-                    <div>
-                      <div style={{ fontSize: '12px', fontWeight: 600, color: '#0F172A', lineHeight: '1.2' }}>{p.name}</div>
-                      <div style={{ fontSize: '10.5px', color: '#64748B' }}>{p.category} • {p.unitsSold} sold</div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '12px', fontWeight: 500, color: '#0F172A', lineHeight: '1.25', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</div>
+                      <div style={{ fontSize: '11px', color: '#64748B' }}>{p.category} • {p.unitsSold} sold</div>
                     </div>
                   </div>
-                  <div style={{ fontSize: '12px', fontWeight: 700, color: '#0F172A' }}>
+                  <div style={{ fontSize: '12px', fontWeight: 600, color: '#0F172A', whiteSpace: 'nowrap' }}>
                     {fmtNPR(p.revenue)}
                   </div>
                 </div>
@@ -929,48 +880,38 @@ export const VendorDashboardPage: React.FC<{ onNavigate?: (dest: string) => void
       </div>
 
       {/* ========================================================================= */}
-      {/* ROW 5: STORE PERFORMANCE */}
+      {/* ROW 5: COMPACT STORE PERFORMANCE */}
       {/* ========================================================================= */}
-      <div>
-        <div style={{ fontSize: '11.5px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px', color: '#0F172A', marginBottom: '8px' }}>
-          STORE PERFORMANCE
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
+        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '6px', padding: '12px 14px', border: '1px solid #E2E8F0' }}>
+          <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: '#64748B', letterSpacing: '0.3px' }}>Store Views</div>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: '4px', gap: '8px' }}>
+            <div style={{ fontSize: '18px', fontWeight: 700, color: '#0F172A' }}>{perf.storeViews.toLocaleString()}</div>
+            <div style={{ fontSize: '11px', fontWeight: 500, color: '#059669' }}>{perf.storeViewsTrend}</div>
+          </div>
         </div>
-        
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
-          {/* Card 1: Store Views */}
-          <div style={{ backgroundColor: '#FFFFFF', borderRadius: '8px', padding: '14px 16px', border: '1px solid #ECECEC' }}>
-            <div style={{ fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', color: '#64748B', letterSpacing: '0.4px' }}>STORE VIEWS</div>
-            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: '6px' }}>
-              <div style={{ fontSize: '18px', fontWeight: 800, color: '#0F172A' }}>{perf.storeViews.toLocaleString()}</div>
-              <div style={{ fontSize: '10.5px', fontWeight: 600, color: '#16A34A' }}>{perf.storeViewsTrend}</div>
-            </div>
-          </div>
 
-          {/* Card 2: Product Views */}
-          <div style={{ backgroundColor: '#FFFFFF', borderRadius: '8px', padding: '14px 16px', border: '1px solid #ECECEC' }}>
-            <div style={{ fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', color: '#64748B', letterSpacing: '0.4px' }}>PRODUCT VIEWS</div>
-            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: '6px' }}>
-              <div style={{ fontSize: '18px', fontWeight: 800, color: '#0F172A' }}>{perf.productViews.toLocaleString()}</div>
-              <div style={{ fontSize: '10.5px', fontWeight: 600, color: '#16A34A' }}>{perf.productViewsTrend}</div>
-            </div>
+        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '6px', padding: '12px 14px', border: '1px solid #E2E8F0' }}>
+          <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: '#64748B', letterSpacing: '0.3px' }}>Product Views</div>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: '4px', gap: '8px' }}>
+            <div style={{ fontSize: '18px', fontWeight: 700, color: '#0F172A' }}>{perf.productViews.toLocaleString()}</div>
+            <div style={{ fontSize: '11px', fontWeight: 500, color: '#059669' }}>{perf.productViewsTrend}</div>
           </div>
+        </div>
 
-          {/* Card 3: Conversion Rate */}
-          <div style={{ backgroundColor: '#FFFFFF', borderRadius: '8px', padding: '14px 16px', border: '1px solid #ECECEC' }}>
-            <div style={{ fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', color: '#64748B', letterSpacing: '0.4px' }}>CONVERSION RATE</div>
-            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: '6px' }}>
-              <div style={{ fontSize: '18px', fontWeight: 800, color: '#0F172A' }}>{perf.conversionRate}</div>
-              <div style={{ fontSize: '10.5px', fontWeight: 600, color: '#16A34A' }}>{perf.conversionRateTrend}</div>
-            </div>
+        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '6px', padding: '12px 14px', border: '1px solid #E2E8F0' }}>
+          <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: '#64748B', letterSpacing: '0.3px' }}>Conversion Rate</div>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: '4px', gap: '8px' }}>
+            <div style={{ fontSize: '18px', fontWeight: 700, color: '#0F172A' }}>{perf.conversionRate}</div>
+            <div style={{ fontSize: '11px', fontWeight: 500, color: '#059669' }}>{perf.conversionRateTrend}</div>
           </div>
+        </div>
 
-          {/* Card 4: Customer Inquiries (Highlighted Red Border) */}
-          <div style={{ backgroundColor: '#FFFFFF', borderRadius: '8px', padding: '14px 16px', border: '1.5px solid #FCA5A5' }}>
-            <div style={{ fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', color: '#0F172A', letterSpacing: '0.4px' }}>CUSTOMER INQUIRIES</div>
-            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: '6px' }}>
-              <div style={{ fontSize: '18px', fontWeight: 800, color: '#0F172A' }}>{perf.customerInquiries}</div>
-              <div style={{ fontSize: '10.5px', fontWeight: 600, color: '#DC2626' }}>{perf.unreadInquiries} unread</div>
-            </div>
+        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '6px', padding: '12px 14px', border: perf.unreadInquiries > 0 ? '1px solid #FCA5A5' : '1px solid #E2E8F0' }}>
+          <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: '#64748B', letterSpacing: '0.3px' }}>Customer Inquiries</div>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: '4px', gap: '8px' }}>
+            <div style={{ fontSize: '18px', fontWeight: 700, color: '#0F172A' }}>{perf.customerInquiries}</div>
+            <div style={{ fontSize: '11px', fontWeight: 600, color: perf.unreadInquiries > 0 ? '#DC2626' : '#64748B' }}>{perf.unreadInquiries} unread</div>
           </div>
         </div>
       </div>
