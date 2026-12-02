@@ -15,6 +15,8 @@ import {
   listBrandsHandler,
   createCategoryHandler,
   adjustStockHandler,
+  getProductReviewsHandler,
+  createProductReviewHandler,
 } from './catalog.controller.js';
 import { authenticate } from '../../middleware/auth.middleware.js';
 import { requireRoles } from '../../middleware/rbac.middleware.js';
@@ -26,6 +28,8 @@ const router = Router();
 router.get('/products', listProductsHandler);
 router.get('/search/products', searchProductsHandler);
 router.get('/products/:id', getProductByIdHandler);
+router.get('/products/:id/reviews', getProductReviewsHandler);
+router.post('/products/:id/reviews', authenticate, createProductReviewHandler);
 router.get('/categories', listCategoriesHandler);
 router.get('/brands', listBrandsHandler);
 

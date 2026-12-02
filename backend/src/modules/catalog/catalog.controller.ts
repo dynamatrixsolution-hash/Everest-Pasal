@@ -4,6 +4,7 @@
 // ==============================================================================
 
 import { Request, Response } from 'express';
+import jwt from 'jsonwebtoken';
 import { CatalogService } from './catalog.service.js';
 import { sendSuccess, sendError } from '../../types/context.js';
 
@@ -189,5 +190,50 @@ export async function adjustStockHandler(req: any, res: Response): Promise<void>
     sendSuccess(res, { position }, 'Stock adjusted successfully', 200);
   } catch (err: any) {
     sendError(res, 'ADJUST_STOCK_FAILED', err.message, 400);
+  }
+}
+
+export async function getProductReviewsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const id = req.params.id as string;
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const catalogService = new CatalogService(companyCode);
+
+    let viewerUserId: string | undefined;
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      try {
+        const token = authHeader.slice(7);
+        const secret = process.env.JWT_SECRET || 'everest_pasal_jwt_dev_secret_key_change_in_prod';
+        const decoded = jwt.verify(token, secret) as any;
+        viewerUserId = decoded?.id || decoded?.userId;
+      } catch {
+        // ignore invalid optional token for public reviews endpoint
+      }
+    }
+
+    const data = await catalogService.getProductReviews(id, viewerUserId);
+    sendSuccess(res, data, 'Product reviews retrieved', 200);
+  } catch (err: any) {
+    sendError(res, 'FETCH_PRODUCT_REVIEWS_FAILED', err.message, 500);
+  }
+}
+
+export async function createProductReviewHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const user = (req as any).user;
+    if (!user?.id) {
+      sendError(res, 'UNAUTHORIZED', 'Authentication required to submit a review.', 401);
+      return;
+    }
+    const id = req.params.id as string;
+    const companyCode = (req as any).context?.companyCode || 'EP_NEPAL';
+    const catalogService = new CatalogService(companyCode);
+
+    const review = await catalogService.createProductReview(id, user.id, req.body || {});
+    sendSuccess(res, { review }, 'Review submitted for moderation.', 201);
+  } catch (err: any) {
+    const status = Number(err?.statusCode) || 400;
+    sendError(res, 'CREATE_REVIEW_FAILED', err.message, status);
   }
 }

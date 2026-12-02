@@ -27,6 +27,8 @@ import {
   MessageSquare,
   AlertCircle,
   Headphones,
+  Heart,
+  ShoppingCart,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.js';
 import { useCart } from '../../context/CartContext.js';
@@ -273,117 +275,9 @@ export const MyAccountPage: React.FC = () => {
     isDefault: false,
   });
 
-  // Wishlist Items State
-  const [wishlistItems, setWishlistItems] = useState<WishlistItem[]>([
-    {
-      id: 'w-1',
-      brand: 'AEROTECH NEPAL',
-      name: 'Wireless Earbuds Pro',
-      rating: 4.8,
-      reviewsCount: 48,
-      price: 4500,
-      originalPrice: 6000,
-      discountPct: 25,
-      image: '/images/cat_earbuds.jpg',
-      category: 'Electronics',
-    },
-    {
-      id: 'w-2',
-      brand: 'AEROTECH NEPAL',
-      name: 'Wireless Earbuds Pro',
-      rating: 4.8,
-      reviewsCount: 48,
-      price: 4500,
-      originalPrice: 6000,
-      discountPct: 20,
-      image: '/images/product_dhaka_topi.jpg',
-      category: 'Apparel',
-    },
-    {
-      id: 'w-3',
-      brand: 'AEROTECH NEPAL',
-      name: 'Wireless Earbuds Pro',
-      rating: 4.8,
-      reviewsCount: 48,
-      price: 4500,
-      originalPrice: 6000,
-      discountPct: 25,
-      image: '/images/hero_smartwatch.jpg',
-      category: 'Electronics',
-    },
-    {
-      id: 'w-4',
-      brand: 'AEROTECH NEPAL',
-      name: 'Wireless Earbuds Pro',
-      rating: 4.8,
-      reviewsCount: 48,
-      price: 4500,
-      originalPrice: 6000,
-      discountPct: 25,
-      image: '/images/cat_earbuds.jpg',
-      category: 'Electronics',
-    },
-    {
-      id: 'w-5',
-      brand: 'AEROTECH NEPAL',
-      name: 'Wireless Earbuds Pro',
-      rating: 4.8,
-      reviewsCount: 48,
-      price: 4500,
-      originalPrice: 6000,
-      discountPct: 20,
-      image: '/images/product_dhaka_topi.jpg',
-      category: 'Apparel',
-    },
-    {
-      id: 'w-6',
-      brand: 'AEROTECH NEPAL',
-      name: 'Wireless Earbuds Pro',
-      rating: 4.8,
-      reviewsCount: 48,
-      price: 4500,
-      originalPrice: 6000,
-      discountPct: 25,
-      image: '/images/hero_smartwatch.jpg',
-      category: 'Electronics',
-    },
-    {
-      id: 'w-7',
-      brand: 'AEROTECH NEPAL',
-      name: 'Wireless Earbuds Pro',
-      rating: 4.8,
-      reviewsCount: 48,
-      price: 4500,
-      originalPrice: 6000,
-      discountPct: 25,
-      image: '/images/cat_earbuds.jpg',
-      category: 'Electronics',
-    },
-    {
-      id: 'w-8',
-      brand: 'AEROTECH NEPAL',
-      name: 'Wireless Earbuds Pro',
-      rating: 4.8,
-      reviewsCount: 48,
-      price: 4500,
-      originalPrice: 6000,
-      discountPct: 20,
-      image: '/images/product_dhaka_topi.jpg',
-      category: 'Apparel',
-    },
-    {
-      id: 'w-9',
-      brand: 'AEROTECH NEPAL',
-      name: 'Wireless Earbuds Pro',
-      rating: 4.8,
-      reviewsCount: 48,
-      price: 4500,
-      originalPrice: 6000,
-      discountPct: 25,
-      image: '/images/hero_smartwatch.jpg',
-      category: 'Electronics',
-    },
-  ]);
+  // Wishlist Items State (Real PostgreSQL Data from /api/v1/customer/preferences)
+  const [wishlistItems, setWishlistItems] = useState<WishlistItem[]>([]);
+  const [wishlistLoading, setWishlistLoading] = useState<boolean>(false);
 
   // Notifications State (Real PostgreSQL Data)
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -1197,13 +1091,17 @@ export const MyAccountPage: React.FC = () => {
     };
     loadSupportTickets();
 
+    setWishlistLoading(true);
     ApiClient.get('/api/v1/customer/preferences')
       .then((res: any) => {
         const prefs = res?.data || res;
         if (!active || !prefs) return;
-        if (Array.isArray(prefs.wishlist) && prefs.wishlist.length > 0) setWishlistItems(prefs.wishlist);
+        setWishlistItems(Array.isArray(prefs.wishlist) ? prefs.wishlist : []);
       })
-      .catch(() => { });
+      .catch(() => { })
+      .finally(() => {
+        if (active) setWishlistLoading(false);
+      });
 
     return () => {
       active = false;
@@ -5334,24 +5232,133 @@ export const MyAccountPage: React.FC = () => {
               <div>
                 <div style={{ marginBottom: '24px' }}>
                   <h2 style={{ fontSize: '20px', fontWeight: 800, color: '#111827', margin: '0 0 4px 0' }}>My Wishlist</h2>
-                  <p style={{ fontSize: '13px', color: '#64748b', margin: 0 }}>{wishlistItems.length} items saved to your wishlist</p>
+                  <p style={{ fontSize: '13px', color: '#64748b', margin: 0 }}>{wishlistItems.length} item(s) saved to your wishlist</p>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '18px' }}>
-                  {wishlistItems.map((item) => (
-                    <div key={item.id} style={{ backgroundColor: '#FFFFFF', border: '1px solid #EDE8E1', borderRadius: '12px', padding: '12px', position: 'relative' }}>
-                      <div style={{ position: 'relative', height: '160px', backgroundColor: '#FBF9F6', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '10px' }}>
-                        <span style={{ position: 'absolute', left: '8px', top: '8px', backgroundColor: '#E63946', color: '#FFFFFF', fontSize: '9.5px', fontWeight: 800, padding: '2px 6px', borderRadius: '3px' }}>{item.discountPct}% OFF</span>
-                        <img src={item.image} alt={item.name} style={{ maxWidth: '90%', maxHeight: '90%', objectFit: 'contain' }} />
+
+                {wishlistLoading && wishlistItems.length === 0 ? (
+                  <div style={{ padding: '36px 20px', textAlign: 'center', color: '#64748B', fontSize: '13px' }}>
+                    Loading your wishlist...
+                  </div>
+                ) : wishlistItems.length === 0 ? (
+                  <div style={{ padding: '40px 20px', textAlign: 'center', backgroundColor: '#FAF8F5', border: '1px solid #EDE8E1', borderRadius: '10px' }}>
+                    <p style={{ fontSize: '13.5px', color: '#64748B', margin: '0 0 14px 0' }}>
+                      Your wishlist is empty. Save products you love while browsing!
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/products')}
+                      style={{ backgroundColor: '#0B4EA2', color: '#FFFFFF', border: 'none', borderRadius: '6px', padding: '8px 18px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      Browse Products
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '18px' }}>
+                    {wishlistItems.map((item) => (
+                      <div key={item.id} style={{ backgroundColor: '#FFFFFF', border: '1px solid #EDE8E1', borderRadius: '12px', padding: '12px', position: 'relative' }}>
+                        <div style={{ position: 'relative', height: '160px', backgroundColor: '#FBF9F6', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '10px', overflow: 'hidden' }}>
+                          {Number(item.discountPct || 0) > 0 && (
+                            <span style={{ position: 'absolute', left: '8px', top: '8px', backgroundColor: '#E63946', color: '#FFFFFF', fontSize: '9.5px', fontWeight: 800, padding: '2px 6px', borderRadius: '3px', zIndex: 2 }}>
+                              {item.discountPct}% OFF
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            title="Remove from Wishlist"
+                            aria-label="Remove from Wishlist"
+                            onClick={async () => {
+                              const nextList = wishlistItems.filter((w) => w.id !== item.id);
+                              setWishlistItems(nextList);
+                              try {
+                                await ApiClient.put('/api/v1/customer/preferences', { wishlist: nextList });
+                                showToast(`Removed ${item.name} from wishlist.`);
+                                fetchOverview();
+                              } catch (err: any) {
+                                setWishlistItems(wishlistItems);
+                                showToast(err?.message || 'Unable to update wishlist.');
+                              }
+                            }}
+                            style={{
+                              position: 'absolute',
+                              right: '8px',
+                              top: '8px',
+                              width: '28px',
+                              height: '28px',
+                              borderRadius: '50%',
+                              backgroundColor: '#FFFFFF',
+                              border: '1px solid #E2E8F0',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                              zIndex: 2,
+                              boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
+                            }}
+                          >
+                            <Heart size={14} fill="#E63946" color="#E63946" />
+                          </button>
+                          <img
+                            src={item.image || '/images/cat_smartwatch.jpg'}
+                            alt={item.name}
+                            onClick={() => navigate(`/products/${encodeURIComponent(item.id)}`)}
+                            style={{ maxWidth: '90%', maxHeight: '90%', objectFit: 'contain', cursor: 'pointer' }}
+                          />
+                        </div>
+                        <div style={{ fontSize: '10px', fontWeight: 800, color: '#E63946', textTransform: 'uppercase' }}>{item.brand}</div>
+                        <div
+                          onClick={() => navigate(`/products/${encodeURIComponent(item.id)}`)}
+                          style={{ fontSize: '13px', fontWeight: 700, color: '#111827', margin: '2px 0 8px 0', cursor: 'pointer' }}
+                        >
+                          {item.name}
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                          <div style={{ fontSize: '13.5px', fontWeight: 800, color: '#111827' }}>Rs. {Number(item.price || 0).toLocaleString()}</div>
+                          <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const nextList = wishlistItems.filter((w) => w.id !== item.id);
+                                setWishlistItems(nextList);
+                                try {
+                                  await ApiClient.put('/api/v1/customer/preferences', { wishlist: nextList });
+                                  showToast(`Removed ${item.name} from wishlist.`);
+                                  fetchOverview();
+                                } catch (err: any) {
+                                  setWishlistItems(wishlistItems);
+                                  showToast(err?.message || 'Unable to update wishlist.');
+                                }
+                              }}
+                              style={{ backgroundColor: '#FFFFFF', color: '#DC2626', border: '1px solid #FECACA', borderRadius: '6px', padding: '6px 9px', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}
+                            >
+                              Remove
+                            </button>
+                            <button
+                              type="button"
+                              title="Add to Cart"
+                              aria-label="Add to Cart"
+                              onClick={async () => {
+                                try {
+                                  await addToCart((item as any).offerId || item.id, 1, {
+                                    title: item.name,
+                                    price: item.price,
+                                    imageUrl: item.image,
+                                    seller: item.brand,
+                                  });
+                                  showToast(`Added ${item.name} to cart!`);
+                                } catch (err: any) {
+                                  showToast(err?.message || 'Unable to add item to cart.');
+                                }
+                              }}
+                              style={{ backgroundColor: '#0B4EA2', color: '#FFFFFF', border: 'none', borderRadius: '6px', width: '32px', height: '32px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                            >
+                              <ShoppingCart size={15} />
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                      <div style={{ fontSize: '10px', fontWeight: 800, color: '#E63946', textTransform: 'uppercase' }}>{item.brand}</div>
-                      <div style={{ fontSize: '13px', fontWeight: 700, color: '#111827', margin: '2px 0 6px 0' }}>{item.name}</div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div style={{ fontSize: '13.5px', fontWeight: 800, color: '#111827' }}>Rs. {item.price.toLocaleString()}</div>
-                        <button onClick={() => showToast(`Added ${item.name} to cart!`)} style={{ backgroundColor: '#0B4EA2', color: '#FFFFFF', border: 'none', borderRadius: '6px', width: '32px', height: '32px', cursor: 'pointer' }}>🛒</button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

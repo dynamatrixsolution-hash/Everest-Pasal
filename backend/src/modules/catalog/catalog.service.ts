@@ -365,6 +365,171 @@ export class CatalogService {
   public async adjustStock(offerId: string, delta: number, reason: string, actorId?: string): Promise<any> {
     return { status: 'SUCCESS', delta, reason };
   }
+
+  private async resolveProductUuid(productIdOrCode: string): Promise<string | null> {
+    const clean = String(productIdOrCode || '').trim();
+    if (!clean) return null;
+    const rows = await query<{ id: string }>(
+      `SELECT id FROM ep_catalog.tb_ep_catalog_prd_product_master
+       WHERE company_code = $1 AND active = true AND (id::text = $2 OR LOWER(product_code) = LOWER($2))
+       LIMIT 1;`,
+      [this.companyCode, clean]
+    );
+    return rows[0]?.id || null;
+  }
+
+  public async getProductReviews(
+    productIdOrCode: string,
+    viewerUserId?: string
+  ): Promise<{ reviews: any[]; averageRating: number; reviewCount: number }> {
+    const productUuid = await this.resolveProductUuid(productIdOrCode);
+    if (!productUuid) {
+      return { reviews: [], averageRating: 0, reviewCount: 0 };
+    }
+
+    const rows = await query<any>(
+      `SELECT r.id,
+              r.rating::int AS rating,
+              r.review_title AS "reviewTitle",
+              r.review_text AS "reviewText",
+              r.moderation_status AS "moderationStatus",
+              r.created_at AS "createdAt",
+              c.user_id AS "userId",
+              COALESCE(NULLIF(TRIM(u.display_name), ''), NULLIF(TRIM(CONCAT(c.first_name, ' ', c.last_name)), ''), 'Verified Customer') AS "reviewerName",
+              pref.setting_value AS "prefsJson",
+              img.setting_value AS "imagesJson"
+       FROM ep_catalog.tb_ep_catalog_review_product_review_master r
+       JOIN ep_customer.tb_ep_customer_profile_customer_master c ON c.id = r.customer_id
+       JOIN ep_identity.tb_ep_identity_user_user_master u ON u.id = c.user_id
+       LEFT JOIN ep_system.tb_ep_system_company_setting_master pref
+         ON pref.company_code = r.company_code
+        AND pref.setting_group = 'CUSTOMER_PREFS'
+        AND pref.setting_key = ('user_' || u.id::text)
+        AND pref.active = true
+       LEFT JOIN ep_system.tb_ep_system_company_setting_master img
+         ON img.company_code = r.company_code
+        AND img.setting_group = 'REVIEW_IMAGES'
+        AND img.setting_key = r.id::text
+        AND img.active = true
+       WHERE r.company_code = $1
+         AND r.product_id = $2::uuid
+         AND r.active = true
+         AND (
+           UPPER(r.moderation_status) = 'APPROVED'
+           OR ($3::uuid IS NOT NULL AND c.user_id = $3::uuid)
+         )
+       ORDER BY r.created_at DESC
+       LIMIT 50;`,
+      [this.companyCode, productUuid, viewerUserId || null]
+    );
+
+    const reviews = rows.map((row) => {
+      let avatarUrl: string | null = null;
+      if (row.prefsJson) {
+        try {
+          const prefs = JSON.parse(row.prefsJson);
+          if (typeof prefs?.avatarUrl === 'string' && prefs.avatarUrl.trim()) {
+            avatarUrl = prefs.avatarUrl.trim();
+          }
+        } catch {
+          avatarUrl = null;
+        }
+      }
+      let images: Array<{ url: string; publicId?: string }> = [];
+      if (row.imagesJson) {
+        try {
+          const parsed = JSON.parse(row.imagesJson);
+          if (Array.isArray(parsed)) images = parsed;
+        } catch {
+          images = [];
+        }
+      }
+      return {
+        id: row.id,
+        userId: row.userId,
+        reviewerName: row.reviewerName,
+        reviewerAvatarUrl: avatarUrl,
+        rating: Number(row.rating || 0),
+        reviewTitle: row.reviewTitle || '',
+        reviewText: row.reviewText || '',
+        moderationStatus: row.moderationStatus,
+        isPendingModeration: String(row.moderationStatus || '').toUpperCase() !== 'APPROVED',
+        images,
+        createdAt: row.createdAt,
+      };
+    });
+
+    const approved = reviews.filter((r) => !r.isPendingModeration);
+    const statPool = approved.length > 0 ? approved : reviews;
+    const reviewCount = approved.length;
+    const averageRating =
+      statPool.length > 0
+        ? Math.round((statPool.reduce((s, r) => s + r.rating, 0) / statPool.length) * 10) / 10
+        : 0;
+
+    return { reviews, averageRating, reviewCount };
+  }
+
+  public async createProductReview(
+    productIdOrCode: string,
+    userId: string,
+    payload: { rating: number; reviewTitle?: string; reviewText: string }
+  ): Promise<any> {
+    const productUuid = await this.resolveProductUuid(productIdOrCode);
+    if (!productUuid) {
+      const err: any = new Error('Product not found.');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const rating = Number(payload.rating);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      const err: any = new Error('Rating must be a whole number between 1 and 5.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const reviewText = String(payload.reviewText || '').trim();
+    if (reviewText.length < 3) {
+      const err: any = new Error('Review description must be at least 3 characters.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const reviewTitle = payload.reviewTitle ? String(payload.reviewTitle).trim().slice(0, 180) : null;
+
+    // Resolve or create customer profile
+    let custRows = await query<{ id: string }>(
+      `SELECT id FROM ep_customer.tb_ep_customer_profile_customer_master
+       WHERE company_code = $1 AND user_id = $2::uuid AND active = true LIMIT 1;`,
+      [this.companyCode, userId]
+    );
+    if (!custRows[0]?.id) {
+      custRows = await query<{ id: string }>(
+        `INSERT INTO ep_customer.tb_ep_customer_profile_customer_master (
+          id, company_code, customer_code, user_id, customer_type, active, publish
+        ) VALUES (
+          gen_random_uuid(), $1, $2, $3::uuid, 'RETAIL', true, false
+        ) RETURNING id;`,
+        [this.companyCode, `CUST_${Date.now().toString().slice(-8)}`, userId]
+      );
+    }
+    const customerId = custRows[0].id;
+
+    const inserted = await query<{ id: string }>(
+      `INSERT INTO ep_catalog.tb_ep_catalog_review_product_review_master (
+        id, company_code, product_id, customer_id, rating, review_title, review_text,
+        moderation_status, active, publish, created_by
+      ) VALUES (
+        gen_random_uuid(), $1, $2::uuid, $3::uuid, $4, $5, $6,
+        'PENDING', true, false, $7::uuid
+      ) RETURNING id;`,
+      [this.companyCode, productUuid, customerId, rating, reviewTitle, reviewText, userId]
+    );
+
+    const result = await this.getProductReviews(productUuid, userId);
+    return result.reviews.find((r) => r.id === inserted[0]?.id) || null;
+  }
 }
 
 export const catalogService = new CatalogService();
