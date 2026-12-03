@@ -192,6 +192,78 @@ const RouteFallback: React.FC = () => (
   </div>
 );
 
+class RouteErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || 'Unable to load this view.' };
+  }
+
+  componentDidCatch(error: Error) {
+    const msg = String(error?.message || '');
+    const isChunkErr =
+      msg.includes('Failed to fetch dynamically imported module') ||
+      msg.includes('Importing a module script failed') ||
+      msg.includes('Loading chunk');
+    if (isChunkErr && typeof window !== 'undefined') {
+      const key = 'ep_chunk_reload_once';
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, '1');
+        window.location.reload();
+      }
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          style={{
+            margin: '32px auto',
+            maxWidth: '460px',
+            backgroundColor: '#FFFFFF',
+            border: '1px solid #E2E8F0',
+            borderRadius: '6px',
+            padding: '20px',
+            textAlign: 'center',
+            fontFamily: "'Poppins', sans-serif",
+          }}
+        >
+          <div style={{ fontSize: '15px', fontWeight: 600, color: '#0F172A', marginBottom: '6px' }}>
+            Page failed to load
+          </div>
+          <div style={{ fontSize: '12px', color: '#64748B', marginBottom: '14px' }}>
+            {this.state.message}
+          </div>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            style={{
+              backgroundColor: '#0B4EA2',
+              color: '#FFFFFF',
+              border: '1px solid #0B4EA2',
+              borderRadius: '5px',
+              padding: '7px 14px',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Reload page
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 const AppRouterContent: React.FC = () => {
   const { path, navigate } = useRouter();
 
@@ -202,7 +274,8 @@ const AppRouterContent: React.FC = () => {
     return (
       <VendorGuard>
         <VendorLayout>
-          <Suspense fallback={<RouteFallback />}>
+          <RouteErrorBoundary>
+            <Suspense fallback={<RouteFallback />}>
             {(path === '/vendor' || path === '/vendor/dashboard') && (
               <VendorDashboardPage onNavigate={(dest) => navigate(dest.startsWith('/vendor') ? dest : `/vendor/${dest.replace('vendor-', '')}`)} />
             )}
@@ -229,7 +302,8 @@ const AppRouterContent: React.FC = () => {
             {(path === '/vendor/returns' || path.startsWith('/vendor/returns')) && <VendorReturnsPage />}
             {(path === '/vendor/inquiries' || path.startsWith('/vendor/inquiries')) && <VendorInquiriesPage />}
             {path === '/vendor/help' && <VendorSettingsPage />}
-          </Suspense>
+            </Suspense>
+          </RouteErrorBoundary>
         </VendorLayout>
       </VendorGuard>
     );
