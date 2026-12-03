@@ -1264,46 +1264,69 @@ export class VendorRepository {
       ['RETURNED', 'RETURN_REQUESTED', 'REFUNDED', 'CANCELLED'].includes((o.fulfillment_status || '').toUpperCase())
     );
 
+    const normalizeReturnUiStatus = (raw: string): 'Pending review' | 'Approved' | 'Refunded' | 'Rejected' => {
+      const u = String(raw || '').toLowerCase();
+      if (u.includes('refund')) return 'Refunded';
+      if (u.includes('reject')) return 'Rejected';
+      if (u.includes('approv') || u.includes('received')) return 'Approved';
+      return 'Pending review';
+    };
+
     const returnsList = returnOrders.map((o: any, idx: number) => {
-      const returnId = `#RET-${o.order_no.replace(/[^A-Z0-9]/gi, '').slice(-4) || (300 + idx)}`;
-      const saved = overrides[returnId] || overrides[o.id] || {};
+      const cleanOrderNo = String(o.order_no || o.id).replace(/^#/, '');
+      const returnId = `#RET-${cleanOrderNo.slice(-4) || (300 + idx)}`;
+      const saved = overrides[o.id] || overrides[cleanOrderNo] || overrides[returnId] || {};
       const firstItem = (o.items && o.items[0]) || {
         title: 'Store Product',
         sku: 'SKU-001',
         qty: 1,
         price: o.total_amount,
-        image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=100&auto=format&fit=crop&q=80',
+        image: '/images/hero_tea_coffee.jpg',
       };
-      const st = saved.returnStatus || ((o.fulfillment_status || '').toUpperCase() === 'REFUNDED' ? 'Refund Completed' : 'Requested');
-      const refSt = saved.refundStatus || (st === 'Refund Completed' ? 'Completed' : 'Pending');
+      const defaultStatus = (o.fulfillment_status || '').toUpperCase() === 'REFUNDED' ? 'Refunded' : 'Pending review';
+      const uiStatus = normalizeReturnUiStatus(saved.status || saved.returnStatus || defaultStatus);
+      const refSt = saved.refundStatus || (uiStatus === 'Refunded' ? 'Completed' : 'Pending');
+      const amountNum = Number(saved.amount ?? o.total_amount ?? 0);
+      const reasonText = saved.reason || ((o.fulfillment_status || '').toUpperCase() === 'CANCELLED' ? 'Order cancelled' : 'Quality / Return request');
+      const formattedOrderNo = `#${cleanOrderNo}`;
+
       return {
         id: o.id,
         returnId,
-        orderId: o.order_no.startsWith('#') ? o.order_no : `#${o.order_no}`,
+        title: firstItem.title,
+        order_no: formattedOrderNo,
+        orderId: formattedOrderNo,
+        category: firstItem.category || 'Store Catalog',
+        reason: reasonText,
+        amount: amountNum,
+        status: uiStatus,
+        updated_at: saved.updatedAtFormatted || o.date_formatted || o.created_at || 'Recent',
+        image: firstItem.image || '/images/hero_tea_coffee.jpg',
         orderDate: o.date_formatted,
         requestDate: o.date_formatted,
-        customerName: o.customer_name,
-        customerPhone: o.customer_phone,
+        customerName: o.customer_name || 'Customer',
+        customerPhone: o.customer_phone || '+977 9800000000',
         customerCity: o.customer_location || 'Kathmandu',
         productName: firstItem.title,
-        productImage: firstItem.image,
+        productImage: firstItem.image || '/images/hero_tea_coffee.jpg',
         sku: firstItem.sku,
         quantity: firstItem.qty || 1,
-        unitPrice: `NPR ${Number(firstItem.price || o.total_amount).toLocaleString()}`,
-        reasonCategory: 'Order Return / Cancellation',
-        customerComment: 'Customer requested return or cancellation via order portal.',
-        evidenceImages: [firstItem.image],
-        returnStatus: st,
+        unitPrice: `NPR ${Number(firstItem.price || amountNum).toLocaleString()}`,
+        reasonCategory: reasonText,
+        customerComment: saved.comment || 'Customer requested return or refund via order portal.',
+        evidenceImages: [firstItem.image || '/images/hero_tea_coffee.jpg'],
+        returnStatus: uiStatus,
         refundStatus: refSt,
-        refundAmount: `NPR ${Number(o.total_amount).toLocaleString()}`,
-        refundAmountNum: Number(o.total_amount),
-        refundMethod: 'Original Payment Method (eSewa)',
+        refundAmount: `NPR ${amountNum.toLocaleString()}`,
+        refundAmountNum: amountNum,
+        refundMethod: saved.refundMethod || `Original Payment Method (${o.payment_method || 'COD'})`,
         itemCondition: saved.itemCondition || 'Pending Inspection',
         restockEligible: saved.restockEligible ?? true,
-        pickupCarrier: 'Nepal Can Move (NCM)',
+        pickupCarrier: saved.pickupCarrier || 'Nepal Can Move (NCM)',
         timeline: [
-          { title: 'Return Requested', timestamp: o.date_formatted, description: 'Initiated by customer', completed: true, current: st === 'Requested' },
-          { title: 'Refund Processed', timestamp: refSt === 'Completed' ? 'Completed' : 'Pending', description: 'Settlement adjustment', completed: refSt === 'Completed', current: refSt === 'Completed' },
+          { title: 'Return Requested', timestamp: o.date_formatted, description: 'Initiated by customer', completed: true, current: uiStatus === 'Pending review' },
+          { title: 'Approved / Inspected', timestamp: ['Approved', 'Refunded'].includes(uiStatus) ? (saved.updatedAtFormatted || o.date_formatted) : 'Pending', description: 'Merchant verification', completed: ['Approved', 'Refunded'].includes(uiStatus), current: uiStatus === 'Approved' },
+          { title: 'Refund Processed', timestamp: refSt === 'Completed' ? (saved.updatedAtFormatted || 'Completed') : 'Pending', description: 'Settlement adjustment', completed: refSt === 'Completed', current: refSt === 'Completed' },
         ],
       };
     });
@@ -1311,39 +1334,87 @@ export class VendorRepository {
     let filtered = returnsList;
     if (search) {
       const q = search.toLowerCase();
-      filtered = filtered.filter((r: any) => r.returnId.toLowerCase().includes(q) || r.orderId.toLowerCase().includes(q) || r.customerName.toLowerCase().includes(q));
+      filtered = filtered.filter((r: any) =>
+        r.returnId.toLowerCase().includes(q) ||
+        r.orderId.toLowerCase().includes(q) ||
+        r.title.toLowerCase().includes(q) ||
+        r.customerName.toLowerCase().includes(q)
+      );
     }
     if (status !== 'ALL' && status !== 'All Returns') {
-      filtered = filtered.filter((r: any) => r.returnStatus.toLowerCase() === status.toLowerCase());
+      filtered = filtered.filter((r: any) => r.status.toLowerCase() === status.toLowerCase());
     }
 
     return {
       metrics: {
-        openRequests: returnsList.filter((r: any) => !['Refund Completed', 'Rejected'].includes(r.returnStatus)).length,
-        awaitingReview: returnsList.filter((r: any) => ['Requested', 'Under Review'].includes(r.returnStatus)).length,
-        approvedReturns: returnsList.filter((r: any) => ['Approved', 'Item Received'].includes(r.returnStatus)).length,
+        openRequests: returnsList.filter((r: any) => !['Refunded', 'Rejected'].includes(r.status)).length,
+        awaitingReview: returnsList.filter((r: any) => r.status === 'Pending review').length,
+        approvedReturns: returnsList.filter((r: any) => r.status === 'Approved').length,
         refundsPending: returnsList.filter((r: any) => r.refundStatus === 'Pending').length,
         completedRefunds: returnsList.filter((r: any) => r.refundStatus === 'Completed').length,
         totalRefundedAmount: returnsList
-          .filter((r: any) => r.refundStatus === 'Completed')
-          .reduce((s: number, r: any) => s + Number(r.refundAmountNum || 0), 0),
+          .filter((r: any) => r.status === 'Refunded')
+          .reduce((s: number, r: any) => s + Number(r.amount || 0), 0),
       },
       returns: filtered,
     };
   }
 
   async updateVendorReturnStatus(merchantId: string, returnId: string, data: any): Promise<any> {
+    const cleanToken = String(returnId || '').replace(/^#/, '');
+    const matchedRows = await query<any>(
+      `SELECT mo.id, mo.order_id, COALESCE(o.order_no, mo.merchant_order_no) as order_no
+       FROM ep_commerce.tb_ep_commerce_ord_merchant_order_master mo
+       LEFT JOIN ep_commerce.tb_ep_commerce_ord_order_master o ON o.id = mo.order_id
+       WHERE mo.company_code = $1
+         AND mo.merchant_id = $2::uuid
+         AND mo.active = true
+         AND (mo.id::text = $3 OR mo.merchant_order_no = $3 OR o.order_no = $3)
+       LIMIT 1;`,
+      [this.companyCode, merchantId, cleanToken]
+    ).catch(() => []);
+
+    const matched = matchedRows[0];
+    const targetKey = matched?.id || cleanToken;
+
+    const nextStatusRaw = String(data.status || data.returnStatus || 'Approved');
+    const isRefunded = nextStatusRaw.toLowerCase().includes('refund');
+    const isRejected = nextStatusRaw.toLowerCase().includes('reject');
+
+    if (matched?.id) {
+      const dbStatus = isRefunded ? 'REFUNDED' : isRejected ? 'CANCELLED' : 'RETURNED';
+      await execute(
+        `UPDATE ep_commerce.tb_ep_commerce_ord_merchant_order_master
+         SET status = $1, updated_at = clock_timestamp()
+         WHERE company_code = $2 AND merchant_id = $3::uuid AND id = $4::uuid;`,
+        [dbStatus, this.companyCode, merchantId, matched.id]
+      ).catch(() => null);
+
+      if (isRefunded && matched.order_id) {
+        await execute(
+          `UPDATE ep_commerce.tb_ep_commerce_ord_order_master
+           SET payment_status = 'REFUNDED', updated_at = clock_timestamp()
+           WHERE company_code = $1 AND id = $2::uuid;`,
+          [this.companyCode, matched.order_id]
+        ).catch(() => null);
+      }
+    }
+
     const existing = VendorRepository.returnsStore.get(merchantId) || {};
-    existing[returnId] = {
-      ...(existing[returnId] || {}),
+    existing[targetKey] = {
+      ...(existing[targetKey] || {}),
       ...data,
+      status: nextStatusRaw,
+      returnStatus: nextStatusRaw,
+      refundStatus: isRefunded ? 'Completed' : (data.refundStatus || 'Pending'),
+      updatedAtFormatted: 'Just now',
       updatedAt: new Date().toISOString(),
     };
     VendorRepository.returnsStore.set(merchantId, existing);
     return {
       success: true,
-      returnId,
-      ...existing[returnId],
+      returnId: targetKey,
+      ...existing[targetKey],
     };
   }
 
