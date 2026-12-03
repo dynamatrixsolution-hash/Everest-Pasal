@@ -12,6 +12,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { Star, Heart } from 'lucide-react';
+import { NepalFlagIcon } from '../../components/Common/NepalFlagIcon.js';
 import { ApiClient } from '../../api/client.js';
 import { useCart } from '../../context/CartContext.js';
 import { useAuth } from '../../context/AuthContext.js';
@@ -533,11 +534,7 @@ export const ProductDetailPage: React.FC<{ productId: string }> = ({ productId }
                     flexShrink: 0,
                   }}
                 >
-                  <img
-                    src="/nepal-flag-icon.svg"
-                    alt="Nepal Flag"
-                    style={{ width: '13px', height: '16px', objectFit: 'contain', display: 'block' }}
-                  />
+                  <NepalFlagIcon width={13} height={16} />
                   <span>Authentic Nepal</span>
                 </div>
               )}

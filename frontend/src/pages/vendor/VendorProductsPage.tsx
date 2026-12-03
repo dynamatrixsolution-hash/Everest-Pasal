@@ -13,6 +13,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ApiClient } from '../../api/client.js';
 import { useRouter } from '../../router/index.js';
 import { Skeleton, SkeletonStatCards, SkeletonTable } from '../../components/Common/Skeleton.js';
+import { NepalFlagIcon } from '../../components/Common/NepalFlagIcon.js';
 import { uploadImageFile, exportToCsv } from '../../utils/documentExport.js';
 import {
   UploadCloud,
@@ -2901,11 +2902,7 @@ export const VendorProductsPage: React.FC = () => {
                         onChange={(e) => setFormData({ ...formData, isAuthenticNepal: e.target.checked })}
                         style={{ accentColor: '#DC143C', cursor: 'pointer' }}
                       />
-                      <img
-                        src="/nepal-flag-icon.svg"
-                        alt="Nepal Flag"
-                        style={{ width: '13px', height: '16px', objectFit: 'contain', display: 'block' }}
-                      />
+                      <NepalFlagIcon width={13} height={16} />
                       <span>Authentic Nepali Product badge</span>
                     </label>
 
