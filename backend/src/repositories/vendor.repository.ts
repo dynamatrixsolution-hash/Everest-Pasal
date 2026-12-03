@@ -413,7 +413,18 @@ export class VendorRepository {
    * Get catalog products belonging strictly to this merchant
    */
   async getVendorProducts(merchantId: string, options: any = {}): Promise<any> {
-    const { search = '', status = 'ALL', category = 'ALL', stock = 'ALL', page = 1, pageSize = 25 } = options;
+    const {
+      search = '',
+      status = 'ALL',
+      category = 'ALL',
+      stock = 'ALL',
+      brand = 'ALL',
+      minPrice,
+      maxPrice,
+      sort = 'newest',
+      page = 1,
+      pageSize = 25,
+    } = options;
 
     const rows = await query<any>(
       `SELECT 
@@ -510,20 +521,50 @@ export class VendorRepository {
     let filtered = [...allProducts];
 
     if (search) {
-      const q = search.toLowerCase();
-      filtered = filtered.filter((p: any) => p.title.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || p.category.toLowerCase().includes(q));
+      const q = String(search).toLowerCase();
+      filtered = filtered.filter((p: any) =>
+        p.title.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        String(p.brand || '').toLowerCase().includes(q)
+      );
     }
     if (status !== 'ALL') {
-      filtered = filtered.filter((p: any) => p.status.toLowerCase() === status.toLowerCase());
+      filtered = filtered.filter((p: any) => p.status.toLowerCase() === String(status).toLowerCase());
     }
     if (category !== 'ALL') {
-      filtered = filtered.filter((p: any) => p.category.toLowerCase() === category.toLowerCase());
+      filtered = filtered.filter((p: any) => p.category.toLowerCase() === String(category).toLowerCase());
     }
     if (stock !== 'ALL') {
-      filtered = filtered.filter((p: any) => p.stock_status.toLowerCase() === stock.toLowerCase());
+      filtered = filtered.filter((p: any) => p.stock_status.toLowerCase() === String(stock).toLowerCase());
+    }
+    if (brand !== 'ALL') {
+      filtered = filtered.filter((p: any) => String(p.brand || '').toLowerCase() === String(brand).toLowerCase());
+    }
+    if (minPrice !== undefined && minPrice !== '' && !Number.isNaN(Number(minPrice))) {
+      filtered = filtered.filter((p: any) => Number(p.price) >= Number(minPrice));
+    }
+    if (maxPrice !== undefined && maxPrice !== '' && !Number.isNaN(Number(maxPrice))) {
+      filtered = filtered.filter((p: any) => Number(p.price) <= Number(maxPrice));
+    }
+
+    if (sort === 'price_asc') {
+      filtered.sort((a: any, b: any) => a.price - b.price);
+    } else if (sort === 'price_desc') {
+      filtered.sort((a: any, b: any) => b.price - a.price);
+    } else if (sort === 'stock_asc') {
+      filtered.sort((a: any, b: any) => a.stock_units - b.stock_units);
+    } else if (sort === 'sales_desc') {
+      filtered.sort((a: any, b: any) => b.sales_count - a.sales_count);
     }
 
     const totalCount = filtered.length;
+    const safePage = Math.max(1, Number(page) || 1);
+    const safePageSize = Math.max(1, Math.min(100, Number(pageSize) || 25));
+    const totalPages = Math.max(1, Math.ceil(totalCount / safePageSize));
+    const clampedPage = Math.min(safePage, totalPages);
+    const paginatedProducts = filtered.slice((clampedPage - 1) * safePageSize, clampedPage * safePageSize);
+
     const publishedCount = allProducts.filter((r: any) => r.status === 'Published').length;
     const draftsCount = allProducts.filter((r: any) => r.status === 'Draft').length;
     const pendingCount = allProducts.filter((r: any) => r.status === 'Pending review').length;
@@ -537,14 +578,52 @@ export class VendorRepository {
         lowStock: lowStockCount,
         pendingApproval: pendingCount,
       },
-      products: filtered,
+      products: paginatedProducts,
+      facets: {
+        categories: Array.from(new Set(allProducts.map((p: any) => p.category).filter(Boolean))),
+        brands: Array.from(new Set(allProducts.map((p: any) => p.brand).filter(Boolean))),
+      },
       pagination: {
-        page: Number(page),
-        pageSize: Number(pageSize),
+        page: clampedPage,
+        pageSize: safePageSize,
         total: totalCount,
-        totalPages: Math.max(1, Math.ceil(totalCount / Number(pageSize))),
+        totalPages,
       },
     };
+  }
+
+  private async resolveBrandId(brandName?: string): Promise<string | null> {
+    const trimmed = typeof brandName === 'string' ? brandName.trim() : '';
+    if (trimmed) {
+      const existing = await query<any>(
+        `SELECT id FROM ep_catalog.tb_ep_catalog_brand_brand_master
+         WHERE company_code = $1 AND (brand_name ILIKE $2 OR brand_code ILIKE $2) LIMIT 1;`,
+        [this.companyCode, trimmed]
+      );
+      if (existing[0]?.id) {
+        return existing[0].id;
+      }
+      try {
+        const inserted = await query<any>(
+          `INSERT INTO ep_catalog.tb_ep_catalog_brand_brand_master (
+            id, company_code, brand_code, brand_name, active, publish, created_at
+          ) VALUES (
+            gen_random_uuid(), $1, $2, $3, true, true, clock_timestamp()
+          ) RETURNING id;`,
+          [this.companyCode, `BND_${Date.now().toString().slice(-6)}`, trimmed]
+        );
+        if (inserted[0]?.id) {
+          return inserted[0].id;
+        }
+      } catch (e) {
+        console.warn('Failed to create brand record, falling back to default:', e);
+      }
+    }
+    const fallback = await query<any>(
+      `SELECT id FROM ep_catalog.tb_ep_catalog_brand_brand_master WHERE company_code = $1 LIMIT 1;`,
+      [this.companyCode]
+    );
+    return fallback[0]?.id || null;
   }
 
   /**
@@ -580,11 +659,7 @@ export class VendorRepository {
       categoryId = catRows[0]?.id;
     }
 
-    const brandRows = await query<any>(
-      `SELECT id FROM ep_catalog.tb_ep_catalog_brand_brand_master WHERE company_code = $1 LIMIT 1;`,
-      [this.companyCode]
-    );
-    const brandId = brandRows[0]?.id;
+    const brandId = await this.resolveBrandId(data.brand);
 
     const isPublish = data.publish !== false;
     const approvalStatus = isPublish ? 'APPROVED' : 'DRAFT';
@@ -754,6 +829,11 @@ export class VendorRepository {
       categoryId = matchCat[0]?.id || null;
     }
 
+    let brandId: string | null = null;
+    if (typeof data.brand === 'string' && data.brand.trim()) {
+      brandId = await this.resolveBrandId(data.brand);
+    }
+
     const isPublish = data.publish !== undefined ? Boolean(data.publish) : undefined;
     const approvalStatus = isPublish === undefined ? undefined : isPublish ? 'APPROVED' : 'DRAFT';
 
@@ -762,11 +842,12 @@ export class VendorRepository {
        SET product_name = COALESCE($1, product_name),
            description = COALESCE($2, description),
            category_id = COALESCE($3::uuid, category_id),
-           publish = COALESCE($4, publish),
-           approval_status = COALESCE($5, approval_status),
+           brand_id = COALESCE($4::uuid, brand_id),
+           publish = COALESCE($5, publish),
+           approval_status = COALESCE($6, approval_status),
            updated_at = clock_timestamp()
-       WHERE company_code = $6 AND id = $7::uuid;`,
-      [data.title ?? null, data.description ?? null, categoryId, isPublish ?? null, approvalStatus ?? null, this.companyCode, resolvedProductId]
+       WHERE company_code = $7 AND id = $8::uuid;`,
+      [data.title ?? null, data.description ?? null, categoryId, brandId, isPublish ?? null, approvalStatus ?? null, this.companyCode, resolvedProductId]
     );
 
     await execute(

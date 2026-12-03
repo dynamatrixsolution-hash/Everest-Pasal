@@ -14,7 +14,27 @@ import { ApiClient } from '../../api/client.js';
 import { useRouter } from '../../router/index.js';
 import { Skeleton, SkeletonStatCards, SkeletonTable } from '../../components/Common/Skeleton.js';
 import { uploadImageFile, exportToCsv } from '../../utils/documentExport.js';
-import { UploadCloud, ImagePlus, Download } from 'lucide-react';
+import {
+  UploadCloud,
+  ImagePlus,
+  Download,
+  Upload,
+  Search,
+  Plus,
+  MoreHorizontal,
+  List,
+  LayoutGrid,
+  Eye,
+  Edit2,
+  Trash2,
+  AlertTriangle,
+  X,
+  Clock,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  ExternalLink,
+} from 'lucide-react';
 
 export interface VendorProduct {
   id: string;
@@ -277,9 +297,31 @@ export const VendorProductsPage: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
   const [selectedStock, setSelectedStock] = useState<string>('ALL');
-  const [sortBy, setSortBy] = useState<string>('recently_added');
+  const [selectedBrand, setSelectedBrand] = useState<string>('ALL');
+  const [minPrice, setMinPrice] = useState<string>('');
+  const [maxPrice, setMaxPrice] = useState<string>('');
+  const [showMoreFilters, setShowMoreFilters] = useState<boolean>(false);
+  const [sortBy, setSortBy] = useState<string>('newest');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(25);
+  const [totalPages, setTotalPages] = useState<number>(1);
+  const [totalProductsCount, setTotalProductsCount] = useState<number>(0);
+
+  // Dynamic Facets
+  const DEFAULT_CATEGORIES = [
+    'Electronics & Gadgets',
+    'Authentic Nepali Handicrafts',
+    'Groceries',
+    'Food & Beverages',
+    'Beverages',
+    'Clothing',
+    'Home & Kitchen',
+    'Accessories',
+  ];
+  const [categoriesList, setCategoriesList] = useState<string[]>(DEFAULT_CATEGORIES);
+  const [brandsList, setBrandsList] = useState<string[]>([]);
+  const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
+  const csvInputRef = useRef<HTMLInputElement>(null);
 
   // Bulk Selection
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -404,39 +446,170 @@ export const VendorProductsPage: React.FC = () => {
     });
   };
 
-  // Try fetching dynamic backend data if available, with graceful fallback
+  // Fetch catalog categories once on mount
   useEffect(() => {
-    const loadProducts = async () => {
+    const fetchCategories = async () => {
       try {
-        const queryParams = new URLSearchParams({
-          search: searchQuery,
-          status: selectedStatus,
-          category: selectedCategory,
-          stock: selectedStock,
-          sort: sortBy,
-          page: String(currentPage),
-          pageSize: String(pageSize),
-        });
-
-        const res = await ApiClient.get<{
-          metrics?: ProductMetrics;
-          products?: VendorProduct[];
-        }>(`/api/v1/vendor/products?${queryParams.toString()}`);
-
-        if (res && Array.isArray(res.products)) {
-          setProducts(res.products);
+        const res = await ApiClient.get<any>('/api/v1/catalog/categories');
+        const list = Array.isArray(res) ? res : Array.isArray(res?.categories) ? res.categories : [];
+        const names = list
+          .map((c: any) => c?.category_name || c?.name || c?.title)
+          .filter((n: any): n is string => typeof n === 'string' && n.trim().length > 0);
+        if (names.length > 0) {
+          setCategoriesList((prev) => Array.from(new Set([...names, ...prev])));
         }
-        if (res?.metrics) {
-          setMetrics(res.metrics);
-        }
-      } catch (err) {
-        setProducts(INITIAL_MOCK_PRODUCTS);
-      } finally {
-        setIsLoading(false);
+      } catch {
+        // Keep defaults
       }
     };
-    loadProducts();
-  }, [searchQuery, selectedCategory, selectedStatus, selectedStock, sortBy, currentPage, pageSize]);
+    fetchCategories();
+  }, []);
+
+  const refreshProducts = async () => {
+    try {
+      const queryParams = new URLSearchParams({
+        search: searchQuery,
+        status: selectedStatus,
+        category: selectedCategory,
+        stock: selectedStock,
+        brand: selectedBrand,
+        sort: sortBy,
+        page: String(currentPage),
+        pageSize: String(pageSize),
+      });
+      if (minPrice.trim()) queryParams.set('minPrice', minPrice.trim());
+      if (maxPrice.trim()) queryParams.set('maxPrice', maxPrice.trim());
+
+      const res = await ApiClient.get<{
+        metrics?: ProductMetrics;
+        products?: VendorProduct[];
+        facets?: { categories?: string[]; brands?: string[] };
+        pagination?: { page: number; pageSize: number; total: number; totalPages: number };
+      }>(`/api/v1/vendor/products?${queryParams.toString()}`);
+
+      if (res && Array.isArray(res.products)) {
+        setProducts(res.products);
+      }
+      if (res?.metrics) {
+        setMetrics(res.metrics);
+      }
+      if (res?.facets?.categories?.length) {
+        setCategoriesList((prev) => Array.from(new Set([...res.facets!.categories!, ...prev])));
+      }
+      if (res?.facets?.brands?.length) {
+        setBrandsList(res.facets.brands);
+      }
+      if (res?.pagination) {
+        setTotalPages(Math.max(1, res.pagination.totalPages || 1));
+        setTotalProductsCount(res.pagination.total ?? 0);
+      }
+    } catch {
+      setProducts(INITIAL_MOCK_PRODUCTS);
+      setTotalPages(1);
+      setTotalProductsCount(INITIAL_MOCK_PRODUCTS.length);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Try fetching dynamic backend data if available, with graceful fallback
+  useEffect(() => {
+    refreshProducts();
+  }, [searchQuery, selectedCategory, selectedStatus, selectedStock, selectedBrand, minPrice, maxPrice, sortBy, currentPage, pageSize]);
+
+  const handleTogglePublish = async (product: VendorProduct) => {
+    const nextPublish = product.status !== 'Published';
+    try {
+      await ApiClient.patch(`/api/v1/vendor/products/${product.id}`, { publish: nextPublish });
+      await refreshProducts();
+    } catch (err: any) {
+      alert(err?.message || 'Failed to update product status');
+    } finally {
+      setOpenActionMenuId(null);
+    }
+  };
+
+  const handleBulkStatus = async (publish: boolean) => {
+    if (selectedIds.length === 0) return;
+    try {
+      await Promise.all(selectedIds.map((id) => ApiClient.patch(`/api/v1/vendor/products/${id}`, { publish })));
+      setSelectedIds([]);
+      await refreshProducts();
+    } catch (err: any) {
+      alert(err?.message || 'Failed to update selected products');
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.length === 0) return;
+    try {
+      await Promise.all(selectedIds.map((id) => ApiClient.delete(`/api/v1/vendor/products/${id}`)));
+      setSelectedIds([]);
+      await refreshProducts();
+    } catch (err: any) {
+      alert(err?.message || 'Failed to delete selected products');
+    }
+  };
+
+  const handleDuplicateProduct = async (product: VendorProduct) => {
+    try {
+      await ApiClient.post('/api/v1/vendor/products', {
+        title: `${product.title} (Copy)`,
+        sku: `${product.sku}-COPY-${Date.now().toString().slice(-4)}`,
+        category: product.category,
+        brand: product.brand,
+        price: product.price,
+        salePrice: product.sale_price ?? undefined,
+        stock: product.stock_units,
+        description: product.description || '',
+        imageUrl: product.image,
+        images: product.images || [product.image],
+        isAuthenticNepal: Boolean(product.isAuthenticNepal),
+        publish: false,
+      });
+      setQuickViewProduct(null);
+      await refreshProducts();
+    } catch (err: any) {
+      alert(err?.message || 'Failed to duplicate product');
+    }
+  };
+
+  const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (lines.length < 2) {
+        alert('CSV file must include a header row and at least one product row.');
+        return;
+      }
+      const rows = lines.slice(1);
+      let imported = 0;
+      for (const line of rows) {
+        const cols = line.split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+        const title = cols[1] || cols[0];
+        const price = Number(cols[3] || cols[2] || 0);
+        if (!title || !price) continue;
+        await ApiClient.post('/api/v1/vendor/products', {
+          sku: cols[0] || undefined,
+          title,
+          category: cols[2] || 'Groceries',
+          price,
+          salePrice: cols[4] ? Number(cols[4]) : undefined,
+          stock: cols[5] ? Number(cols[5]) : 10,
+          publish: String(cols[6] || '').toLowerCase() === 'published',
+        });
+        imported += 1;
+      }
+      await refreshProducts();
+      alert(`Imported ${imported} product(s) successfully.`);
+    } catch (err: any) {
+      alert(err?.message || 'Failed to import CSV products');
+    } finally {
+      if (e.target) e.target.value = '';
+    }
+  };
 
   // Bulk Selection handlers
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -794,85 +967,115 @@ export const VendorProductsPage: React.FC = () => {
       style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: '20px',
+        gap: '14px',
         position: 'relative',
         fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
         color: '#0F172A',
       }}
+      onClick={() => openActionMenuId && setOpenActionMenuId(null)}
     >
+      <input
+        type="file"
+        ref={csvInputRef}
+        accept=".csv,text/csv"
+        onChange={handleImportCsv}
+        style={{ display: 'none' }}
+      />
+
       {/* ========================================================================= */}
       {/* 1. TOP TITLE HEADER & ACTIONS */}
       {/* ========================================================================= */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <h1 style={{ fontSize: '24px', fontWeight: 800, color: '#0F172A', margin: 0, letterSpacing: '-0.4px' }}>
+          <h1 style={{ fontSize: '20px', fontWeight: 600, color: '#0F172A', margin: 0, letterSpacing: '-0.2px' }}>
             Products
           </h1>
-          <p style={{ fontSize: '13px', color: '#64748B', margin: '4px 0 0 0' }}>
+          <p style={{ fontSize: '12.5px', color: '#64748B', margin: '2px 0 0 0' }}>
             Manage your catalog, pricing, inventory, and product listings.
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <button
-            onClick={() => alert('Import CSV product catalog')}
+            type="button"
+            onClick={handleExportProductsCsv}
             style={{
               backgroundColor: '#FFFFFF',
-              color: '#0F172A',
+              color: '#334155',
               border: '1px solid #E2E8F0',
-              padding: '9px 18px',
-              borderRadius: '8px',
-              fontSize: '13px',
-              fontWeight: 600,
+              padding: '7px 12px',
+              borderRadius: '5px',
+              fontSize: '12px',
+              fontWeight: 500,
               cursor: 'pointer',
-              transition: 'background-color 0.15s',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
             }}
           >
-            Import products
+            <Download size={14} /> Export CSV
           </button>
 
           <button
-            onClick={() => setIsAddModalOpen(true)}
+            type="button"
+            onClick={() => csvInputRef.current?.click()}
             style={{
-              backgroundColor: '#E11D48',
-              color: '#FFFFFF',
-              border: 'none',
-              padding: '9px 20px',
-              borderRadius: '8px',
-              fontSize: '13px',
-              fontWeight: 700,
+              backgroundColor: '#FFFFFF',
+              color: '#334155',
+              border: '1px solid #E2E8F0',
+              padding: '7px 12px',
+              borderRadius: '5px',
+              fontSize: '12px',
+              fontWeight: 500,
               cursor: 'pointer',
-              display: 'flex',
+              display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              boxShadow: '0 2px 6px rgba(225, 29, 72, 0.25)',
-              transition: 'background-color 0.15s',
             }}
           >
-            <span style={{ fontSize: '15px', fontWeight: 800 }}>+</span> Add product
+            <Upload size={14} /> Import CSV
+          </button>
+
+          <button
+            type="button"
+            onClick={openCreateProductModal}
+            style={{
+              backgroundColor: '#0B4EA2',
+              color: '#FFFFFF',
+              border: '1px solid #0B4EA2',
+              padding: '7px 14px',
+              borderRadius: '5px',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+            }}
+          >
+            <Plus size={14} /> Add product
           </button>
         </div>
       </div>
 
       {/* ========================================================================= */}
-      {/* 2. TOP 5 KPI STAT CARDS (Shown when not in empty state demo) */}
+      {/* 2. TOP 5 KPI STAT CARDS (Compact Minimalist UI) */}
       {/* ========================================================================= */}
       {!showEmptyStateDemo && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '14px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
           {/* Card 1: Total Products */}
           <div
             style={{
               backgroundColor: '#FFFFFF',
-              borderRadius: '12px',
-              padding: '18px 20px',
-              border: '1px solid #ECECEC',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+              borderRadius: '6px',
+              padding: '12px 14px',
+              border: '1px solid #E2E8F0',
             }}
           >
-            <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: '#64748B', letterSpacing: '0.4px' }}>
+            <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: '#64748B', letterSpacing: '0.4px' }}>
               TOTAL PRODUCTS
             </div>
-            <div style={{ fontSize: '26px', fontWeight: 800, color: '#0F172A', marginTop: '10px' }}>
+            <div style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', marginTop: '6px' }}>
               {metrics.totalProducts}
             </div>
           </div>
@@ -881,26 +1084,18 @@ export const VendorProductsPage: React.FC = () => {
           <div
             style={{
               backgroundColor: '#FFFFFF',
-              borderRadius: '12px',
-              padding: '18px 20px',
-              border: '1px solid #ECECEC',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+              borderRadius: '6px',
+              padding: '12px 14px',
+              border: '1px solid #E2E8F0',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: '#64748B', letterSpacing: '0.4px' }}>
+              <span style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: '#64748B', letterSpacing: '0.4px' }}>
                 PUBLISHED
               </span>
-              <span
-                style={{
-                  width: '8px',
-                  height: '8px',
-                  borderRadius: '50%',
-                  backgroundColor: '#10B981',
-                }}
-              />
+              <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: '#059669' }} />
             </div>
-            <div style={{ fontSize: '26px', fontWeight: 800, color: '#0F172A', marginTop: '10px' }}>
+            <div style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', marginTop: '6px' }}>
               {metrics.published}
             </div>
           </div>
@@ -909,51 +1104,38 @@ export const VendorProductsPage: React.FC = () => {
           <div
             style={{
               backgroundColor: '#FFFFFF',
-              borderRadius: '12px',
-              padding: '18px 20px',
-              border: '1px solid #ECECEC',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+              borderRadius: '6px',
+              padding: '12px 14px',
+              border: '1px solid #E2E8F0',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: '#64748B', letterSpacing: '0.4px' }}>
+              <span style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: '#64748B', letterSpacing: '0.4px' }}>
                 DRAFTS
               </span>
-              <span
-                style={{
-                  width: '8px',
-                  height: '8px',
-                  borderRadius: '50%',
-                  backgroundColor: '#94A3B8',
-                }}
-              />
+              <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: '#94A3B8' }} />
             </div>
-            <div style={{ fontSize: '26px', fontWeight: 800, color: '#0F172A', marginTop: '10px' }}>
+            <div style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', marginTop: '6px' }}>
               {metrics.drafts}
             </div>
           </div>
 
-          {/* Card 4: Low Stock (Highlighted with red border) */}
+          {/* Card 4: Low Stock */}
           <div
             style={{
               backgroundColor: '#FFFFFF',
-              borderRadius: '12px',
-              padding: '18px 20px',
-              border: '1.5px solid #FCA5A5',
-              boxShadow: '0 1px 3px rgba(239, 68, 68, 0.05)',
+              borderRadius: '6px',
+              padding: '12px 14px',
+              border: '1px solid #FECACA',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: '#DC2626', letterSpacing: '0.4px' }}>
+              <span style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: '#DC2626', letterSpacing: '0.4px' }}>
                 LOW STOCK
               </span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#DC2626" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-                <line x1="12" y1="9" x2="12" y2="13" />
-                <line x1="12" y1="17" x2="12.01" y2="17" />
-              </svg>
+              <AlertTriangle size={14} color="#DC2626" />
             </div>
-            <div style={{ fontSize: '26px', fontWeight: 800, color: '#0F172A', marginTop: '10px' }}>
+            <div style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', marginTop: '6px' }}>
               {metrics.lowStock}
             </div>
           </div>
@@ -962,22 +1144,18 @@ export const VendorProductsPage: React.FC = () => {
           <div
             style={{
               backgroundColor: '#FFFFFF',
-              borderRadius: '12px',
-              padding: '18px 20px',
-              border: '1px solid #ECECEC',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+              borderRadius: '6px',
+              padding: '12px 14px',
+              border: '1px solid #E2E8F0',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: '#64748B', letterSpacing: '0.4px' }}>
+              <span style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: '#64748B', letterSpacing: '0.4px' }}>
                 PENDING APPROVAL
               </span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
+              <Clock size={14} color="#64748B" />
             </div>
-            <div style={{ fontSize: '26px', fontWeight: 800, color: '#0F172A', marginTop: '10px' }}>
+            <div style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', marginTop: '6px' }}>
               {metrics.pendingApproval}
             </div>
           </div>
@@ -988,215 +1166,283 @@ export const VendorProductsPage: React.FC = () => {
       {/* 3. SEARCH & FILTER TOOLBAR + VIEW SWITCHER */}
       {/* ========================================================================= */}
       {!showEmptyStateDemo && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: '320px', flexWrap: 'wrap' }}>
-            {/* Search Input Box */}
-            <div style={{ position: 'relative', minWidth: '280px', flex: '0 1 320px' }}>
-              <input
-                type="text"
-                placeholder="Search products by name, SKU..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: '280px', flexWrap: 'wrap' }}>
+              {/* Search Input Box */}
+              <div style={{ position: 'relative', minWidth: '240px', flex: '0 1 280px' }}>
+                <Search size={14} color="#94A3B8" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                <input
+                  type="text"
+                  placeholder="Search products by name, SKU..."
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setCurrentPage(1);
+                    setSearchQuery(e.target.value);
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '7px 10px 7px 32px',
+                    borderRadius: '5px',
+                    border: '1px solid #E2E8F0',
+                    backgroundColor: '#FFFFFF',
+                    fontSize: '12px',
+                    outline: 'none',
+                    color: '#0F172A',
+                  }}
+                />
+              </div>
+
+              {/* Category Filter */}
+              <select
+                value={selectedCategory}
+                onChange={(e) => {
+                  setCurrentPage(1);
+                  setSelectedCategory(e.target.value);
+                }}
                 style={{
-                  width: '100%',
-                  padding: '8px 14px 8px 34px',
-                  borderRadius: '24px',
+                  padding: '7px 10px',
+                  borderRadius: '5px',
                   border: '1px solid #E2E8F0',
                   backgroundColor: '#FFFFFF',
-                  fontSize: '12.5px',
+                  fontSize: '12px',
+                  color: '#334155',
+                  cursor: 'pointer',
                   outline: 'none',
+                }}
+              >
+                <option value="ALL">All Categories</option>
+                {categoriesList.map((cat) => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
+              </select>
+
+              {/* Status Filter */}
+              <select
+                value={selectedStatus}
+                onChange={(e) => {
+                  setCurrentPage(1);
+                  setSelectedStatus(e.target.value);
+                }}
+                style={{
+                  padding: '7px 10px',
+                  borderRadius: '5px',
+                  border: '1px solid #E2E8F0',
+                  backgroundColor: '#FFFFFF',
+                  fontSize: '12px',
+                  color: '#334155',
+                  cursor: 'pointer',
+                  outline: 'none',
+                }}
+              >
+                <option value="ALL">All Statuses</option>
+                <option value="Published">Published</option>
+                <option value="Pending review">Pending review</option>
+                <option value="Draft">Draft</option>
+                <option value="Unpublished">Unpublished</option>
+              </select>
+
+              {/* Stock Filter */}
+              <select
+                value={selectedStock}
+                onChange={(e) => {
+                  setCurrentPage(1);
+                  setSelectedStock(e.target.value);
+                }}
+                style={{
+                  padding: '7px 10px',
+                  borderRadius: '5px',
+                  border: '1px solid #E2E8F0',
+                  backgroundColor: '#FFFFFF',
+                  fontSize: '12px',
+                  color: '#334155',
+                  cursor: 'pointer',
+                  outline: 'none',
+                }}
+              >
+                <option value="ALL">All Stock</option>
+                <option value="LOW_STOCK">Low Stock (≤10)</option>
+                <option value="OUT_OF_STOCK">Out of Stock (0)</option>
+                <option value="IN_STOCK">In Stock</option>
+              </select>
+
+              {/* Brand Filter */}
+              <select
+                value={selectedBrand}
+                onChange={(e) => {
+                  setCurrentPage(1);
+                  setSelectedBrand(e.target.value);
+                }}
+                style={{
+                  padding: '7px 10px',
+                  borderRadius: '5px',
+                  border: '1px solid #E2E8F0',
+                  backgroundColor: '#FFFFFF',
+                  fontSize: '12px',
+                  color: '#334155',
+                  cursor: 'pointer',
+                  outline: 'none',
+                }}
+              >
+                <option value="ALL">All Brands</option>
+                {brandsList.map((brand) => (
+                  <option key={brand} value={brand}>{brand}</option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setShowMoreFilters((prev) => !prev)}
+                style={{
+                  padding: '7px 10px',
+                  borderRadius: '5px',
+                  border: showMoreFilters ? '1px solid #0B4EA2' : '1px solid #E2E8F0',
+                  backgroundColor: showMoreFilters ? '#EFF6FF' : '#FFFFFF',
+                  fontSize: '12px',
+                  color: showMoreFilters ? '#0B4EA2' : '#475569',
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                }}
+              >
+                Price range
+              </button>
+            </div>
+
+            {/* Right Sort & View Toggle */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <select
+                value={sortBy}
+                onChange={(e) => {
+                  setCurrentPage(1);
+                  setSortBy(e.target.value);
+                }}
+                style={{
+                  padding: '7px 10px',
+                  borderRadius: '5px',
+                  border: '1px solid #E2E8F0',
+                  backgroundColor: '#FFFFFF',
+                  fontSize: '12px',
                   color: '#0F172A',
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                  outline: 'none',
                 }}
+              >
+                <option value="newest">Sort: Recently added</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+                <option value="sales_desc">Top Selling</option>
+                <option value="stock_asc">Lowest Stock</option>
+              </select>
+
+              {/* View Mode Switcher: Table vs Grid */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('table')}
+                  style={{
+                    width: '30px',
+                    height: '30px',
+                    borderRadius: '5px',
+                    border: '1px solid #E2E8F0',
+                    backgroundColor: viewMode === 'table' ? '#0B4EA2' : '#FFFFFF',
+                    color: viewMode === 'table' ? '#FFFFFF' : '#64748B',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                  }}
+                  title="Table View"
+                >
+                  <List size={15} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setViewMode('grid')}
+                  style={{
+                    width: '30px',
+                    height: '30px',
+                    borderRadius: '5px',
+                    border: '1px solid #E2E8F0',
+                    backgroundColor: viewMode === 'grid' ? '#0B4EA2' : '#FFFFFF',
+                    color: viewMode === 'grid' ? '#FFFFFF' : '#64748B',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                  }}
+                  title="Grid View"
+                >
+                  <LayoutGrid size={15} />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {showMoreFilters && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                padding: '10px 12px',
+                backgroundColor: '#FFFFFF',
+                border: '1px solid #E2E8F0',
+                borderRadius: '6px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <span style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>Price (NPR):</span>
+              <input
+                type="number"
+                placeholder="Min price"
+                value={minPrice}
+                onChange={(e) => {
+                  setCurrentPage(1);
+                  setMinPrice(e.target.value);
+                }}
+                style={{ width: '110px', padding: '5px 8px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '12px', outline: 'none' }}
               />
-              <span style={{ position: 'absolute', left: '12px', top: '9px', color: '#94A3B8', fontSize: '13px' }}>
-                🔍
-              </span>
-            </div>
-
-            {/* Filter Pills */}
-            <select
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
-              style={{
-                padding: '7px 14px',
-                borderRadius: '20px',
-                border: '1px solid #E2E8F0',
-                backgroundColor: '#FFFFFF',
-                fontSize: '12px',
-                color: '#334155',
-                cursor: 'pointer',
-                outline: 'none',
-              }}
-            >
-              <option value="ALL">Category ▾</option>
-              <option value="Groceries">Groceries</option>
-              <option value="Food & Beverages">Food & Beverages</option>
-              <option value="Beverages">Beverages</option>
-              <option value="Electronics">Electronics</option>
-              <option value="Clothing">Clothing</option>
-              <option value="Home & Kitchen">Home & Kitchen</option>
-              <option value="Accessories">Accessories</option>
-            </select>
-
-            <select
-              value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
-              style={{
-                padding: '7px 14px',
-                borderRadius: '20px',
-                border: '1px solid #E2E8F0',
-                backgroundColor: '#FFFFFF',
-                fontSize: '12px',
-                color: '#334155',
-                cursor: 'pointer',
-                outline: 'none',
-              }}
-            >
-              <option value="ALL">Status ▾</option>
-              <option value="Published">Published</option>
-              <option value="Pending review">Pending review</option>
-              <option value="Draft">Draft</option>
-              <option value="Unpublished">Unpublished</option>
-            </select>
-
-            <select
-              value={selectedStock}
-              onChange={(e) => setSelectedStock(e.target.value)}
-              style={{
-                padding: '7px 14px',
-                borderRadius: '20px',
-                border: '1px solid #E2E8F0',
-                backgroundColor: '#FFFFFF',
-                fontSize: '12px',
-                color: '#334155',
-                cursor: 'pointer',
-                outline: 'none',
-              }}
-            >
-              <option value="ALL">Stock ▾</option>
-              <option value="LOW">Low Stock (≤10)</option>
-              <option value="OUT">Out of Stock (0)</option>
-            </select>
-
-            <button
-              onClick={() => alert('Filter by brand')}
-              style={{
-                padding: '7px 14px',
-                borderRadius: '20px',
-                border: '1px solid #E2E8F0',
-                backgroundColor: '#FFFFFF',
-                fontSize: '12px',
-                color: '#334155',
-                cursor: 'pointer',
-              }}
-            >
-              Brand ▾
-            </button>
-
-            <button
-              onClick={() => alert('Filter by price range')}
-              style={{
-                padding: '7px 14px',
-                borderRadius: '20px',
-                border: '1px solid #E2E8F0',
-                backgroundColor: '#FFFFFF',
-                fontSize: '12px',
-                color: '#334155',
-                cursor: 'pointer',
-              }}
-            >
-              Price range ▾
-            </button>
-
-            <button
-              onClick={() => alert('More filters')}
-              style={{
-                padding: '7px 14px',
-                borderRadius: '20px',
-                border: '1px solid #E2E8F0',
-                backgroundColor: '#FFFFFF',
-                fontSize: '12px',
-                color: '#64748B',
-                cursor: 'pointer',
-              }}
-            >
-              + More filters
-            </button>
-          </div>
-
-          {/* Right Sort & View Toggle */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              style={{
-                padding: '7px 14px',
-                borderRadius: '8px',
-                border: '1px solid #E2E8F0',
-                backgroundColor: '#FFFFFF',
-                fontSize: '12.5px',
-                color: '#0F172A',
-                fontWeight: 500,
-                cursor: 'pointer',
-                outline: 'none',
-              }}
-            >
-              <option value="recently_added">Sort by: Recently added ▾</option>
-              <option value="price_low">Price: Low to High</option>
-              <option value="price_high">Price: High to Low</option>
-              <option value="sales">Top Selling</option>
-            </select>
-
-            {/* View Mode Switcher: Table vs Grid */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <button
-                onClick={() => setViewMode('table')}
-                style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '6px',
-                  border: '1px solid #E2E8F0',
-                  backgroundColor: viewMode === 'table' ? '#0F172A' : '#FFFFFF',
-                  color: viewMode === 'table' ? '#FFFFFF' : '#64748B',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
+              <span style={{ fontSize: '12px', color: '#94A3B8' }}>to</span>
+              <input
+                type="number"
+                placeholder="Max price"
+                value={maxPrice}
+                onChange={(e) => {
+                  setCurrentPage(1);
+                  setMaxPrice(e.target.value);
                 }}
-                title="Table View"
-              >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="3" y1="6" x2="21" y2="6" />
-                  <line x1="3" y1="12" x2="21" y2="12" />
-                  <line x1="3" y1="18" x2="21" y2="18" />
-                </svg>
-              </button>
-
-              <button
-                onClick={() => setViewMode('grid')}
-                style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '6px',
-                  border: '1px solid #E2E8F0',
-                  backgroundColor: viewMode === 'grid' ? '#0F172A' : '#FFFFFF',
-                  color: viewMode === 'grid' ? '#FFFFFF' : '#64748B',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                }}
-                title="Grid View"
-              >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="3" width="7" height="7" />
-                  <rect x="14" y="3" width="7" height="7" />
-                  <rect x="14" y="14" width="7" height="7" />
-                  <rect x="3" y="14" width="7" height="7" />
-                </svg>
-              </button>
+                style={{ width: '110px', padding: '5px 8px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '12px', outline: 'none' }}
+              />
+              {(minPrice || maxPrice || selectedBrand !== 'ALL' || selectedCategory !== 'ALL' || selectedStatus !== 'ALL' || selectedStock !== 'ALL') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSelectedCategory('ALL');
+                    setSelectedStatus('ALL');
+                    setSelectedStock('ALL');
+                    setSelectedBrand('ALL');
+                    setMinPrice('');
+                    setMaxPrice('');
+                    setCurrentPage(1);
+                  }}
+                  style={{
+                    marginLeft: 'auto',
+                    background: 'none',
+                    border: 'none',
+                    fontSize: '12px',
+                    color: '#0B4EA2',
+                    fontWeight: 500,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Reset all filters
+                </button>
+              )}
             </div>
-          </div>
+          )}
         </div>
       )}
 
@@ -1207,43 +1453,45 @@ export const VendorProductsPage: React.FC = () => {
         <div
           style={{
             backgroundColor: '#FFFFFF',
-            border: '1.5px solid #2563EB',
-            borderRadius: '10px',
-            padding: '10px 18px',
+            border: '1px solid #0B4EA2',
+            borderRadius: '6px',
+            padding: '10px 14px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            boxShadow: '0 2px 8px rgba(37, 99, 235, 0.08)',
+            flexWrap: 'wrap',
+            gap: '8px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <input
               type="checkbox"
               checked={isAllSelected}
               onChange={handleSelectAll}
-              style={{ accentColor: '#2563EB', cursor: 'pointer', width: '16px', height: '16px' }}
+              style={{ accentColor: '#0B4EA2', cursor: 'pointer', width: '15px', height: '15px' }}
             />
-            <span style={{ fontSize: '13px', fontWeight: 700, color: '#1D4ED8' }}>
+            <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#0B4EA2' }}>
               {selectedIds.length} products selected
             </span>
             <span
               onClick={handleClearSelection}
-              style={{ fontSize: '12px', color: '#2563EB', cursor: 'pointer', textDecoration: 'underline' }}
+              style={{ fontSize: '12px', color: '#0B4EA2', cursor: 'pointer', textDecoration: 'underline' }}
             >
               Clear selection
             </span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
             <button
-              onClick={() => alert(`Bulk publish ${selectedIds.length} items`)}
+              type="button"
+              onClick={() => handleBulkStatus(true)}
               style={{
                 backgroundColor: '#FFFFFF',
                 border: '1px solid #E2E8F0',
-                padding: '6px 14px',
-                borderRadius: '6px',
+                padding: '6px 12px',
+                borderRadius: '5px',
                 fontSize: '12px',
-                fontWeight: 600,
+                fontWeight: 500,
                 color: '#0F172A',
                 cursor: 'pointer',
               }}
@@ -1251,14 +1499,15 @@ export const VendorProductsPage: React.FC = () => {
               Publish
             </button>
             <button
-              onClick={() => alert(`Bulk unpublish ${selectedIds.length} items`)}
+              type="button"
+              onClick={() => handleBulkStatus(false)}
               style={{
                 backgroundColor: '#FFFFFF',
                 border: '1px solid #E2E8F0',
-                padding: '6px 14px',
-                borderRadius: '6px',
+                padding: '6px 12px',
+                borderRadius: '5px',
                 fontSize: '12px',
-                fontWeight: 600,
+                fontWeight: 500,
                 color: '#0F172A',
                 cursor: 'pointer',
               }}
@@ -1266,44 +1515,15 @@ export const VendorProductsPage: React.FC = () => {
               Unpublish
             </button>
             <button
-              onClick={() => alert('Bulk update price')}
-              style={{
-                backgroundColor: '#FFFFFF',
-                border: '1px solid #E2E8F0',
-                padding: '6px 14px',
-                borderRadius: '6px',
-                fontSize: '12px',
-                fontWeight: 600,
-                color: '#0F172A',
-                cursor: 'pointer',
-              }}
-            >
-              Update price
-            </button>
-            <button
-              onClick={() => alert('Bulk change category')}
-              style={{
-                backgroundColor: '#FFFFFF',
-                border: '1px solid #E2E8F0',
-                padding: '6px 14px',
-                borderRadius: '6px',
-                fontSize: '12px',
-                fontWeight: 600,
-                color: '#0F172A',
-                cursor: 'pointer',
-              }}
-            >
-              Change category
-            </button>
-            <button
+              type="button"
               onClick={handleExportProductsCsv}
               style={{
                 backgroundColor: '#FFFFFF',
                 border: '1px solid #E2E8F0',
-                padding: '6px 14px',
-                borderRadius: '6px',
+                padding: '6px 12px',
+                borderRadius: '5px',
                 fontSize: '12px',
-                fontWeight: 600,
+                fontWeight: 500,
                 color: '#0F172A',
                 cursor: 'pointer',
                 display: 'flex',
@@ -1311,21 +1531,19 @@ export const VendorProductsPage: React.FC = () => {
                 gap: '5px',
               }}
             >
-              <Download size={13} /> Export to CSV
+              <Download size={13} /> Export CSV
             </button>
             <button
-              onClick={() => {
-                const target = products.find((p) => selectedIds.includes(p.id)) || products[0];
-                if (target) setDeleteModalProduct(target);
-              }}
+              type="button"
+              onClick={handleBulkDelete}
               style={{
                 backgroundColor: '#FFFFFF',
                 border: '1px solid #DC2626',
                 color: '#DC2626',
-                padding: '6px 16px',
-                borderRadius: '6px',
+                padding: '6px 12px',
+                borderRadius: '5px',
                 fontSize: '12px',
-                fontWeight: 700,
+                fontWeight: 600,
                 cursor: 'pointer',
               }}
             >
@@ -1438,98 +1656,88 @@ export const VendorProductsPage: React.FC = () => {
           </div>
         </div>
       ) : viewMode === 'table' ? (
-        /* Table View (matches media_1794159242273_c050e88d.png) */
-        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '12px', border: '1px solid #ECECEC', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+        <div style={{ backgroundColor: '#FFFFFF', borderRadius: '6px', border: '1px solid #E2E8F0', overflow: 'visible' }}>
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px' }}>
               <thead>
-                <tr style={{ borderBottom: '1px solid #F1F5F9', color: '#64748B', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.4px', textAlign: 'left', backgroundColor: '#FFFFFF' }}>
-                  <th style={{ padding: '12px 16px', width: '40px' }}>
+                <tr style={{ borderBottom: '1px solid #E2E8F0', color: '#64748B', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.4px', textAlign: 'left', backgroundColor: '#F8FAFC' }}>
+                  <th style={{ padding: '10px 14px', width: '36px' }}>
                     <input
                       type="checkbox"
                       checked={isAllSelected}
                       onChange={handleSelectAll}
-                      style={{ accentColor: '#2563EB', cursor: 'pointer', width: '16px', height: '16px' }}
+                      style={{ accentColor: '#0B4EA2', cursor: 'pointer', width: '15px', height: '15px' }}
                     />
                   </th>
-                  <th style={{ padding: '12px 14px', fontWeight: 600, fontFamily: "'Poppins', sans-serif" }}>Product</th>
-                  <th style={{ padding: '12px 14px', fontWeight: 600, fontFamily: "'Poppins', sans-serif" }}>SKU</th>
-                  <th style={{ padding: '12px 14px', fontWeight: 600, fontFamily: "'Poppins', sans-serif" }}>Category</th>
-                  <th style={{ padding: '12px 14px', fontWeight: 600, fontFamily: "'Poppins', sans-serif" }}>Price</th>
-                  <th style={{ padding: '12px 14px', fontWeight: 600, fontFamily: "'Poppins', sans-serif" }}>Stock</th>
-                  <th style={{ padding: '12px 14px', fontWeight: 600, fontFamily: "'Poppins', sans-serif" }}>Status</th>
-                  <th style={{ padding: '12px 14px', fontWeight: 600, fontFamily: "'Poppins', sans-serif" }}>Sales</th>
-                  <th style={{ padding: '12px 14px', fontWeight: 600, fontFamily: "'Poppins', sans-serif" }}>Updated</th>
-                  <th style={{ padding: '12px 16px', fontWeight: 600, textAlign: 'right', fontFamily: "'Poppins', sans-serif" }}>Actions</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600 }}>Product</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600 }}>SKU</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600 }}>Category</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600 }}>Price</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600 }}>Stock</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600 }}>Status</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600 }}>Sales</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600 }}>Updated</th>
+                  <th style={{ padding: '10px 14px', fontWeight: 600, textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredProducts.map((p) => {
                   const isChecked = selectedIds.includes(p.id);
+                  const isMenuOpen = openActionMenuId === p.id;
                   return (
                     <tr
                       key={p.id}
                       onClick={() => handleOpenQuickView(p)}
                       style={{
-                        borderBottom: '1px solid #F8FAFC',
+                        borderBottom: '1px solid #F1F5F9',
                         backgroundColor: isChecked ? '#F8FAFC' : '#FFFFFF',
                         cursor: 'pointer',
-                        transition: 'background-color 0.15s',
                       }}
                     >
-                      {/* Checkbox column */}
-                      <td style={{ padding: '12px 16px' }} onClick={(e) => e.stopPropagation()}>
+                      <td style={{ padding: '10px 14px' }} onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
                           checked={isChecked}
                           onChange={(e) => handleToggleSelect(p.id, e as any)}
-                          style={{ accentColor: '#2563EB', cursor: 'pointer', width: '16px', height: '16px' }}
+                          style={{ accentColor: '#0B4EA2', cursor: 'pointer', width: '15px', height: '15px' }}
                         />
                       </td>
 
-                      {/* Product Thumbnail + Name + Subtitle */}
-                      <td style={{ padding: '12px 14px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                      <td style={{ padding: '10px 12px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                           <img
                             src={p.image}
                             alt={p.title}
                             style={{
-                              width: '42px',
-                              height: '42px',
-                              borderRadius: '8px',
+                              width: '38px',
+                              height: '38px',
+                              borderRadius: '4px',
                               objectFit: 'cover',
                               border: '1px solid #E2E8F0',
                               flexShrink: 0,
                             }}
                           />
                           <div>
-                            <div style={{ fontWeight: 600, color: '#0F172A', fontSize: '13.5px', lineHeight: '1.25', fontFamily: "'Poppins', sans-serif", whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '240px' }} title={p.title}>
+                            <div style={{ fontWeight: 600, color: '#0F172A', fontSize: '13px', lineHeight: '1.3', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '220px' }} title={p.title}>
                               {p.title}
                             </div>
-                            <div style={{ fontSize: '11px', color: '#64748B', marginTop: '2px' }}>
-                              {p.variants_count && p.variants_count > 1 ? (
-                                <span style={{ color: '#64748B' }}>{p.variants_count} variants</span>
-                              ) : (
-                                p.sku
-                              )}
+                            <div style={{ fontSize: '11px', color: '#64748B', marginTop: '1px' }}>
+                              {p.brand || p.sku}
                             </div>
                           </div>
                         </div>
                       </td>
 
-                      {/* SKU */}
-                      <td style={{ padding: '12px 14px', color: '#475569', fontSize: '12.5px' }}>
+                      <td style={{ padding: '10px 12px', color: '#475569', fontSize: '12px' }}>
                         {p.sku}
                       </td>
 
-                      {/* Category */}
-                      <td style={{ padding: '12px 14px', color: '#334155' }}>
+                      <td style={{ padding: '10px 12px', color: '#334155', fontSize: '12px' }}>
                         {p.category}
                       </td>
 
-                      {/* Price (with strikethrough if sale price) */}
-                      <td style={{ padding: '12px 14px' }}>
-                        <div style={{ fontWeight: 700, color: '#0F172A' }}>
+                      <td style={{ padding: '10px 12px' }}>
+                        <div style={{ fontWeight: 600, color: '#0F172A' }}>
                           NPR {p.price.toLocaleString()}
                         </div>
                         {p.original_price && p.original_price !== p.price && (
@@ -1539,43 +1747,145 @@ export const VendorProductsPage: React.FC = () => {
                         )}
                       </td>
 
-                      {/* Stock with colored dot */}
-                      <td style={{ padding: '12px 14px' }}>
+                      <td style={{ padding: '10px 12px' }}>
                         {renderStockIndicator(p.stock_units)}
                       </td>
 
-                      {/* Status badge */}
-                      <td style={{ padding: '12px 14px' }}>
+                      <td style={{ padding: '10px 12px' }}>
                         {renderStatusBadge(p.status)}
                       </td>
 
-                      {/* Sales */}
-                      <td style={{ padding: '12px 14px', color: '#475569' }}>
+                      <td style={{ padding: '10px 12px', color: '#475569', fontSize: '12px' }}>
                         {p.sales_count > 0 ? `${p.sales_count} sold` : '—'}
                       </td>
 
-                      {/* Updated */}
-                      <td style={{ padding: '12px 14px', color: '#64748B', fontSize: '12px' }}>
+                      <td style={{ padding: '10px 12px', color: '#64748B', fontSize: '12px' }}>
                         {p.updated_at}
                       </td>
 
-                      {/* Actions */}
-                      <td style={{ padding: '12px 16px', textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
+                      <td style={{ padding: '10px 14px', textAlign: 'right', position: 'relative' }} onClick={(e) => e.stopPropagation()}>
                         <button
-                          onClick={() => handleOpenQuickView(p)}
+                          type="button"
+                          onClick={() => setOpenActionMenuId(isMenuOpen ? null : p.id)}
                           style={{
                             background: 'none',
-                            border: 'none',
-                            color: '#94A3B8',
-                            fontSize: '18px',
+                            border: '1px solid transparent',
+                            borderRadius: '4px',
+                            color: '#64748B',
                             cursor: 'pointer',
-                            padding: '4px',
-                            lineHeight: 1,
+                            padding: '4px 6px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
                           }}
                           title="Actions"
                         >
-                          ≡
+                          <MoreHorizontal size={16} />
                         </button>
+
+                        {isMenuOpen && (
+                          <div
+                            style={{
+                              position: 'absolute',
+                              right: '14px',
+                              top: '38px',
+                              zIndex: 50,
+                              width: '160px',
+                              backgroundColor: '#FFFFFF',
+                              border: '1px solid #E2E8F0',
+                              borderRadius: '6px',
+                              boxShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
+                              padding: '4px',
+                              textAlign: 'left',
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenActionMenuId(null);
+                                handleOpenQuickView(p);
+                              }}
+                              style={{
+                                width: '100%',
+                                padding: '7px 10px',
+                                border: 'none',
+                                background: 'none',
+                                fontSize: '12px',
+                                color: '#334155',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                borderRadius: '4px',
+                              }}
+                            >
+                              <Eye size={13} /> View details
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenActionMenuId(null);
+                                openEditProductModal(p);
+                              }}
+                              style={{
+                                width: '100%',
+                                padding: '7px 10px',
+                                border: 'none',
+                                background: 'none',
+                                fontSize: '12px',
+                                color: '#334155',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                borderRadius: '4px',
+                              }}
+                            >
+                              <Edit2 size={13} /> Edit product
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleTogglePublish(p)}
+                              style={{
+                                width: '100%',
+                                padding: '7px 10px',
+                                border: 'none',
+                                background: 'none',
+                                fontSize: '12px',
+                                color: '#0B4EA2',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                borderRadius: '4px',
+                              }}
+                            >
+                              <Copy size={13} /> {p.status === 'Published' ? 'Move to Draft' : 'Publish'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenActionMenuId(null);
+                                setDeleteModalProduct(p);
+                              }}
+                              style={{
+                                width: '100%',
+                                padding: '7px 10px',
+                                border: 'none',
+                                background: 'none',
+                                fontSize: '12px',
+                                color: '#DC2626',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                borderRadius: '4px',
+                              }}
+                            >
+                              <Trash2 size={13} /> Delete
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -1585,28 +1895,23 @@ export const VendorProductsPage: React.FC = () => {
           </div>
         </div>
       ) : (
-        /* Grid View (matches media_1794160066839_b1a4e090.png) */
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '20px', alignItems: 'stretch' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '12px', alignItems: 'stretch' }}>
           {filteredProducts.map((p) => (
             <div
               key={p.id}
               onClick={() => handleOpenQuickView(p)}
               style={{
                 backgroundColor: '#FFFFFF',
-                borderRadius: '16px',
-                border: '1px solid #ECECEC',
+                borderRadius: '6px',
+                border: '1px solid #E2E8F0',
                 overflow: 'hidden',
                 display: 'flex',
                 flexDirection: 'column',
                 height: '100%',
-                boxShadow: '0 2px 8px rgba(0, 0, 0, 0.03)',
                 cursor: 'pointer',
-                fontFamily: "'Poppins', sans-serif",
-                transition: 'box-shadow 0.2s ease, transform 0.2s ease',
               }}
             >
-              {/* Product Top Image - Equal Fixed Height */}
-              <div style={{ height: '200px', minHeight: '200px', maxHeight: '200px', width: '100%', position: 'relative', overflow: 'hidden', backgroundColor: '#F8FAFC' }}>
+              <div style={{ height: '165px', width: '100%', position: 'relative', overflow: 'hidden', backgroundColor: '#F8FAFC' }}>
                 <img
                   src={p.image}
                   alt={p.title}
@@ -1614,60 +1919,39 @@ export const VendorProductsPage: React.FC = () => {
                 />
               </div>
 
-              {/* Card Body - Equal Flex Growth */}
-              <div style={{ padding: '18px 20px 16px 20px', display: 'flex', flexDirection: 'column', flex: 1 }}>
-                {/* Title - Semi-Bold (600), Overflow Hidden with Ellipsis */}
+              <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', flex: 1 }}>
                 <h3
                   title={p.title}
                   style={{
-                    fontSize: '17px',
+                    fontSize: '14px',
                     fontWeight: 600,
                     color: '#0F172A',
-                    margin: '0 0 6px 0',
+                    margin: '0 0 4px 0',
                     lineHeight: '1.3',
-                    fontFamily: "'Poppins', sans-serif",
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
-                    width: '100%',
-                    display: 'block',
                   }}
                 >
                   {p.title}
                 </h3>
 
-                {/* SKU & Category Row - Overflow Protected */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', gap: '8px' }}>
-                  <span
-                    title={p.sku}
-                    style={{
-                      fontSize: '13px',
-                      color: '#64748B',
-                      fontWeight: 400,
-                      fontFamily: "'Poppins', sans-serif",
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      flex: 1,
-                    }}
-                  >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px' }}>
+                  <span style={{ fontSize: '11.5px', color: '#64748B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>
                     {p.sku}
                   </span>
                   <span
-                    title={p.category}
                     style={{
-                      fontSize: '12px',
-                      color: '#64748B',
+                      fontSize: '11px',
+                      color: '#475569',
                       backgroundColor: '#F8FAFC',
-                      padding: '3px 10px',
-                      borderRadius: '6px',
-                      fontWeight: 500,
-                      fontFamily: "'Poppins', sans-serif",
-                      border: '1px solid #F1F5F9',
+                      padding: '2px 8px',
+                      borderRadius: '4px',
+                      border: '1px solid #E2E8F0',
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
-                      maxWidth: '120px',
+                      maxWidth: '110px',
                       flexShrink: 0,
                     }}
                   >
@@ -1675,79 +1959,42 @@ export const VendorProductsPage: React.FC = () => {
                   </span>
                 </div>
 
-                {/* Price & Stock Row */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', overflow: 'hidden' }}>
-                    <span style={{ fontSize: '18px', fontWeight: 700, color: '#0F172A', fontFamily: "'Poppins', sans-serif", whiteSpace: 'nowrap' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
+                    <span style={{ fontSize: '15px', fontWeight: 700, color: '#0F172A' }}>
                       NPR {p.price.toLocaleString()}
                     </span>
                     {p.original_price && p.original_price !== p.price && (
-                      <span style={{ fontSize: '12px', color: '#94A3B8', textDecoration: 'line-through', fontFamily: "'Poppins', sans-serif", whiteSpace: 'nowrap' }}>
+                      <span style={{ fontSize: '11px', color: '#94A3B8', textDecoration: 'line-through' }}>
                         NPR {p.original_price.toLocaleString()}
                       </span>
                     )}
                   </div>
-
-                  {/* Stock Indicator */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
                     <span
                       style={{
                         width: '6px',
                         height: '6px',
                         borderRadius: '50%',
-                        backgroundColor: p.stock_units === 0 ? '#EF4444' : p.stock_units <= 10 ? '#F59E0B' : '#10B981',
-                        flexShrink: 0,
+                        backgroundColor: p.stock_units === 0 ? '#DC2626' : p.stock_units <= 10 ? '#D97706' : '#059669',
                       }}
                     />
-                    <span style={{ fontWeight: 600, color: '#0F172A', fontSize: '14px', fontFamily: "'Poppins', sans-serif", whiteSpace: 'nowrap' }}>
+                    <span style={{ fontWeight: 500, color: '#334155', fontSize: '12px' }}>
                       {p.stock_units} units
                     </span>
                   </div>
                 </div>
 
-                {/* Horizontal Divider Line */}
-                <div style={{ borderTop: '1px solid #CBD5E1', marginBottom: '14px' }} />
+                <div style={{ borderTop: '1px solid #E2E8F0', marginBottom: '10px' }} />
 
-                {/* Footer: Status (Clean Text) & Sales + Action Menu */}
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginTop: 'auto',
-                    fontFamily: "'Poppins', sans-serif",
-                  }}
-                >
-                  {/* Status as Clean Semi-Bold Text */}
-                  <div>
-                    {p.status === 'Published' && (
-                      <span style={{ color: '#10B981', fontWeight: 600, fontSize: '14px', fontFamily: "'Poppins', sans-serif" }}>
-                        Published
-                      </span>
-                    )}
-                    {p.status === 'Pending review' && (
-                      <span style={{ color: '#D97706', fontWeight: 600, fontSize: '14px', fontFamily: "'Poppins', sans-serif" }}>
-                        Pending review
-                      </span>
-                    )}
-                    {p.status === 'Draft' && (
-                      <span style={{ color: '#64748B', fontWeight: 600, fontSize: '14px', fontFamily: "'Poppins', sans-serif" }}>
-                        Draft
-                      </span>
-                    )}
-                    {p.status === 'Unpublished' && (
-                      <span style={{ color: '#64748B', fontWeight: 600, fontSize: '14px', fontFamily: "'Poppins', sans-serif" }}>
-                        Unpublished
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Sales Count & 3-line Action Menu */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <span style={{ fontSize: '14px', color: '#64748B', fontWeight: 400, fontFamily: "'Poppins', sans-serif", whiteSpace: 'nowrap' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
+                  {renderStatusBadge(p.status)}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span style={{ fontSize: '12px', color: '#64748B' }}>
                       {p.sales_count > 0 ? `${p.sales_count} sold` : '—'}
                     </span>
                     <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         handleOpenQuickView(p);
@@ -1756,18 +2003,14 @@ export const VendorProductsPage: React.FC = () => {
                         background: 'none',
                         border: 'none',
                         cursor: 'pointer',
-                        padding: 0,
+                        padding: '2px',
+                        color: '#64748B',
                         display: 'flex',
                         alignItems: 'center',
-                        justifyContent: 'center',
                       }}
-                      title="Product Actions"
+                      title="Product Details"
                     >
-                      <svg width="20" height="14" viewBox="0 0 20 14" fill="none">
-                        <line x1="1" y1="1.5" x2="19" y2="1.5" stroke="#64748B" strokeWidth="2" strokeLinecap="round" />
-                        <line x1="1" y1="7" x2="19" y2="7" stroke="#64748B" strokeWidth="2" strokeLinecap="round" />
-                        <line x1="1" y1="12.5" x2="19" y2="12.5" stroke="#64748B" strokeWidth="2" strokeLinecap="round" />
-                      </svg>
+                      <MoreHorizontal size={16} />
                     </button>
                   </div>
                 </div>
@@ -1781,83 +2024,86 @@ export const VendorProductsPage: React.FC = () => {
       {/* 6. PAGINATION FOOTER */}
       {/* ========================================================================= */}
       {!showEmptyStateDemo && filteredProducts.length > 0 && (
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '12px', flexWrap: 'wrap', gap: '12px' }}>
-          <div style={{ fontSize: '12.5px', color: '#64748B' }}>
-            Showing 1–{filteredProducts.length} of {metrics.totalProducts} products
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px', flexWrap: 'wrap', gap: '12px' }}>
+          <div style={{ fontSize: '12px', color: '#64748B' }}>
+            Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, totalProductsCount || filteredProducts.length)} of {totalProductsCount || metrics.totalProducts} products
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
             <button
+              type="button"
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               disabled={currentPage === 1}
               style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '6px',
+                width: '30px',
+                height: '30px',
+                borderRadius: '5px',
                 border: '1px solid #E2E8F0',
                 backgroundColor: '#FFFFFF',
-                color: '#64748B',
-                cursor: 'pointer',
+                color: currentPage === 1 ? '#CBD5E1' : '#64748B',
+                cursor: currentPage === 1 ? 'not-allowed' : 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontSize: '12px',
               }}
             >
-              ←
+              <ChevronLeft size={14} />
             </button>
+            {Array.from({ length: totalPages }, (_, idx) => idx + 1)
+              .slice(Math.max(0, currentPage - 3), Math.max(5, currentPage + 2))
+              .map((pageNum) => (
+                <button
+                  key={pageNum}
+                  type="button"
+                  onClick={() => setCurrentPage(pageNum)}
+                  style={{
+                    minWidth: '30px',
+                    height: '30px',
+                    padding: '0 8px',
+                    borderRadius: '5px',
+                    border: pageNum === currentPage ? '1px solid #0B4EA2' : '1px solid #E2E8F0',
+                    backgroundColor: pageNum === currentPage ? '#0B4EA2' : '#FFFFFF',
+                    color: pageNum === currentPage ? '#FFFFFF' : '#475569',
+                    fontWeight: pageNum === currentPage ? 600 : 500,
+                    fontSize: '12px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {pageNum}
+                </button>
+              ))}
             <button
+              type="button"
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={currentPage >= totalPages}
               style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '6px',
-                border: 'none',
-                backgroundColor: '#E11D48',
-                color: '#FFFFFF',
-                fontWeight: 700,
-                fontSize: '12px',
-              }}
-            >
-              1
-            </button>
-            <button style={{ width: '32px', height: '32px', borderRadius: '6px', border: '1px solid #E2E8F0', backgroundColor: '#FFFFFF', color: '#475569', fontSize: '12px', cursor: 'pointer' }}>
-              2
-            </button>
-            <button style={{ width: '32px', height: '32px', borderRadius: '6px', border: '1px solid #E2E8F0', backgroundColor: '#FFFFFF', color: '#475569', fontSize: '12px', cursor: 'pointer' }}>
-              3
-            </button>
-            <span style={{ padding: '0 4px', color: '#94A3B8' }}>...</span>
-            <button style={{ width: '32px', height: '32px', borderRadius: '6px', border: '1px solid #E2E8F0', backgroundColor: '#FFFFFF', color: '#475569', fontSize: '12px', cursor: 'pointer' }}>
-              31
-            </button>
-            <button
-              onClick={() => setCurrentPage((p) => p + 1)}
-              style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '6px',
+                width: '30px',
+                height: '30px',
+                borderRadius: '5px',
                 border: '1px solid #E2E8F0',
                 backgroundColor: '#FFFFFF',
-                color: '#64748B',
-                cursor: 'pointer',
+                color: currentPage >= totalPages ? '#CBD5E1' : '#64748B',
+                cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontSize: '12px',
               }}
             >
-              →
+              <ChevronRight size={14} />
             </button>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', color: '#64748B' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#64748B' }}>
             <span>Items per page:</span>
             <select
               value={pageSize}
-              onChange={(e) => setPageSize(Number(e.target.value))}
+              onChange={(e) => {
+                setCurrentPage(1);
+                setPageSize(Number(e.target.value));
+              }}
               style={{
                 padding: '4px 8px',
-                borderRadius: '6px',
+                borderRadius: '5px',
                 border: '1px solid #E2E8F0',
                 backgroundColor: '#FFFFFF',
                 fontSize: '12px',
@@ -2071,54 +2317,61 @@ export const VendorProductsPage: React.FC = () => {
             >
               <div style={{ display: 'flex', gap: '10px' }}>
                 <button
+                  type="button"
                   onClick={() => openEditProductModal(quickViewProduct)}
                   style={{
                     flex: 1,
-                    backgroundColor: '#E11D48',
+                    backgroundColor: '#0B4EA2',
                     color: '#FFFFFF',
                     border: 'none',
-                    padding: '11px',
-                    borderRadius: '8px',
-                    fontSize: '13px',
-                    fontWeight: 700,
+                    padding: '9px 12px',
+                    borderRadius: '5px',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
                     cursor: 'pointer',
                   }}
                 >
                   Edit product
                 </button>
                 <button
-                  onClick={() => alert(`View ${quickViewProduct.title} on storefront`)}
+                  type="button"
+                  onClick={() => navigate(`/product/${quickViewProduct.id}`)}
                   style={{
                     flex: 1,
                     backgroundColor: '#FFFFFF',
-                    color: '#2563EB',
+                    color: '#0B4EA2',
                     border: '1px solid #BFDBFE',
-                    padding: '11px',
-                    borderRadius: '8px',
-                    fontSize: '13px',
+                    padding: '9px 12px',
+                    borderRadius: '5px',
+                    fontSize: '12.5px',
                     fontWeight: 600,
                     cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
                   }}
                 >
-                  View in store
+                  <ExternalLink size={13} /> View in store
                 </button>
               </div>
 
               <button
-                onClick={() => alert(`Duplicated product ${quickViewProduct.title}`)}
+                type="button"
+                onClick={() => handleDuplicateProduct(quickViewProduct)}
                 style={{
                   width: '100%',
                   backgroundColor: '#FFFBEB',
                   color: '#B45309',
                   border: '1px solid #FDE68A',
-                  padding: '10px',
-                  borderRadius: '8px',
-                  fontSize: '13px',
+                  padding: '8px 12px',
+                  borderRadius: '5px',
+                  fontSize: '12.5px',
                   fontWeight: 600,
                   cursor: 'pointer',
                 }}
               >
-                Duplicate
+                Duplicate product
               </button>
             </div>
           </div>
@@ -2146,28 +2399,31 @@ export const VendorProductsPage: React.FC = () => {
               width: '460px',
               maxWidth: '92vw',
               backgroundColor: '#FFFFFF',
-              borderRadius: '16px',
-              padding: '24px',
-              boxShadow: '0 10px 30px rgba(0,0,0,0.15)',
+              borderRadius: '7px',
+              border: '1px solid #E2E8F0',
+              padding: '22px',
+              boxShadow: '0 10px 30px rgba(0,0,0,0.12)',
               position: 'relative',
             }}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Top Close Icon */}
             <button
+              type="button"
               onClick={() => setDeleteModalProduct(null)}
               style={{
                 position: 'absolute',
-                top: '20px',
-                right: '20px',
+                top: '18px',
+                right: '18px',
                 background: 'none',
                 border: 'none',
                 color: '#64748B',
-                fontSize: '16px',
                 cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
               }}
             >
-              ✕
+              <X size={18} />
             </button>
 
             {/* Red Circle with Trash Icon */}
@@ -2291,83 +2547,107 @@ export const VendorProductsPage: React.FC = () => {
               maxHeight: '90vh',
               overflowY: 'auto',
               backgroundColor: '#FFFFFF',
-              borderRadius: '16px',
-              padding: '28px',
-              boxShadow: '0 10px 30px rgba(0,0,0,0.18)',
+              borderRadius: '7px',
+              border: '1px solid #E2E8F0',
+              padding: '22px',
+              boxShadow: '0 10px 30px rgba(0,0,0,0.14)',
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-              <h2 style={{ fontSize: '18px', fontWeight: 800, color: '#0F172A', margin: 0 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h2 style={{ fontSize: '17px', fontWeight: 700, color: '#0F172A', margin: 0 }}>
                 {editingProduct ? 'Edit Product' : 'Add New Product'}
               </h2>
-              <button onClick={() => { setIsAddModalOpen(false); setEditingProduct(null); }} style={{ background: 'none', border: 'none', fontSize: '16px', color: '#94A3B8', cursor: 'pointer' }}>✕</button>
+              <button
+                type="button"
+                onClick={() => { setIsAddModalOpen(false); setEditingProduct(null); }}
+                style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
+              >
+                <X size={18} />
+              </button>
             </div>
 
-            <form onSubmit={handleCreateProduct} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <form onSubmit={handleCreateProduct} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>Product Title *</label>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Product Title *</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. Organic Mustard Oil 1L"
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
+                  style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>SKU Code</label>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>SKU Code</label>
                   <input
                     type="text"
                     placeholder="e.g. EP-OIL-009"
                     value={formData.sku}
                     onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
-                    style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
+                    style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>Category</label>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Category</label>
                   <select
                     value={formData.category}
                     onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '13px', backgroundColor: '#FFFFFF', outline: 'none' }}
+                    style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '13px', backgroundColor: '#FFFFFF', outline: 'none' }}
                   >
-                    <option value="Groceries">Groceries</option>
-                    <option value="Food & Beverages">Food & Beverages</option>
-                    <option value="Beverages">Beverages</option>
-                    <option value="Electronics">Electronics</option>
-                    <option value="Clothing">Clothing</option>
-                    <option value="Home & Kitchen">Home & Kitchen</option>
-                    <option value="Accessories">Accessories</option>
+                    {categoriesList.map((cat) => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
                   </select>
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>Price (NPR) *</label>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Price (NPR) *</label>
                   <input
                     type="number"
                     required
                     placeholder="500"
                     value={formData.price}
                     onChange={(e) => setFormData({ ...formData, price: e.target.value })}
-                    style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
+                    style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>Stock Quantity</label>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Sale Price (NPR)</label>
+                  <input
+                    type="number"
+                    placeholder="Optional"
+                    value={formData.salePrice}
+                    onChange={(e) => setFormData({ ...formData, salePrice: e.target.value })}
+                    style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Stock Quantity</label>
                   <input
                     type="number"
                     placeholder="100"
                     value={formData.stock}
                     onChange={(e) => setFormData({ ...formData, stock: e.target.value })}
-                    style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
+                    style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
                   />
                 </div>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Brand</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Himalayan Harvest"
+                  value={formData.brand}
+                  onChange={(e) => setFormData({ ...formData, brand: e.target.value })}
+                  style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
+                />
               </div>
 
               <div>
@@ -2523,18 +2803,18 @@ export const VendorProductsPage: React.FC = () => {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '14px' }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '12px' }}>
                 <button
                   type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', padding: '9px 18px', borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
+                  onClick={() => { setIsAddModalOpen(false); setEditingProduct(null); }}
+                  style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', padding: '7px 14px', borderRadius: '5px', fontSize: '12.5px', fontWeight: 500, cursor: 'pointer', color: '#334155' }}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  style={{ backgroundColor: '#E11D48', color: '#FFFFFF', border: 'none', padding: '9px 22px', borderRadius: '8px', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
+                  style={{ backgroundColor: '#0B4EA2', color: '#FFFFFF', border: 'none', padding: '7px 16px', borderRadius: '5px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
                 >
                   {isSubmitting ? 'Saving...' : 'Save Product'}
                 </button>
