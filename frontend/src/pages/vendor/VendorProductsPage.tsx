@@ -2901,9 +2901,11 @@ export const VendorProductsPage: React.FC = () => {
                         onChange={(e) => setFormData({ ...formData, isAuthenticNepal: e.target.checked })}
                         style={{ accentColor: '#DC143C', cursor: 'pointer' }}
                       />
-                      <svg width="11" height="13" viewBox="0 0 12 14" fill="none" aria-hidden="true">
-                        <path d="M1 1H11L6 6.5H10.5L1 13V1Z" fill="#DC143C" stroke="#003893" strokeWidth="1.2" strokeLinejoin="round" />
-                      </svg>
+                      <img
+                        src="/nepal-flag-icon.svg"
+                        alt="Nepal Flag"
+                        style={{ width: '13px', height: '16px', objectFit: 'contain', display: 'block' }}
+                      />
                       <span>Authentic Nepali Product badge</span>
                     </label>
 
