@@ -49,7 +49,7 @@ export interface VendorProduct {
   status: 'Published' | 'Pending review' | 'Draft' | 'Unpublished';
   approval_status: string;
   sales_count: number;
-  revenue: string;
+  revenue: number | string;
   brand: string;
   variants_count?: number;
   variants_label?: string;
@@ -325,6 +325,9 @@ export const VendorProductsPage: React.FC = () => {
 
   // Bulk Selection
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkModalType, setBulkModalType] = useState<'price' | 'category' | null>(null);
+  const [bulkPriceValue, setBulkPriceValue] = useState<string>('');
+  const [bulkCategoryValue, setBulkCategoryValue] = useState<string>('Groceries');
 
   // Modals & Drawers
   const [quickViewProduct, setQuickViewProduct] = useState<VendorProduct | null>(null);
@@ -551,6 +554,34 @@ export const VendorProductsPage: React.FC = () => {
     }
   };
 
+  const handleBulkUpdatePrice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericPrice = Number(bulkPriceValue);
+    if (!numericPrice || numericPrice <= 0 || selectedIds.length === 0) return;
+    try {
+      await Promise.all(selectedIds.map((id) => ApiClient.patch(`/api/v1/vendor/products/${id}`, { price: numericPrice })));
+      setBulkModalType(null);
+      setBulkPriceValue('');
+      setSelectedIds([]);
+      await refreshProducts();
+    } catch (err: any) {
+      alert(err?.message || 'Failed to update price for selected products');
+    }
+  };
+
+  const handleBulkChangeCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bulkCategoryValue || selectedIds.length === 0) return;
+    try {
+      await Promise.all(selectedIds.map((id) => ApiClient.patch(`/api/v1/vendor/products/${id}`, { category: bulkCategoryValue })));
+      setBulkModalType(null);
+      setSelectedIds([]);
+      await refreshProducts();
+    } catch (err: any) {
+      alert(err?.message || 'Failed to update category for selected products');
+    }
+  };
+
   const handleDuplicateProduct = async (product: VendorProduct) => {
     try {
       await ApiClient.post('/api/v1/vendor/products', {
@@ -701,24 +732,24 @@ export const VendorProductsPage: React.FC = () => {
           const next = prev.map((p) =>
             p.id === editingProduct.id
               ? {
-                  ...p,
-                  ...(updated || {}),
-                  title: formData.title,
-                  sku: formData.sku || p.sku,
-                  category: formData.category,
-                  brand: formData.brand || p.brand,
-                  price: Number(formData.price),
-                  sale_price: formData.salePrice ? Number(formData.salePrice) : null,
-                  stock_units: stockNum,
-                  stock_status: stockNum <= 0 ? 'Out of stock' : stockNum <= 10 ? 'Low stock' : 'In stock',
-                  status: formData.publish ? 'Published' : 'Draft',
-                  approval_status: formData.publish ? 'Approved' : 'Draft',
-                  image: primaryImage,
-                  images: allImages,
-                  isAuthenticNepal: formData.isAuthenticNepal,
-                  description: formData.description,
-                  updated_at: 'Just now',
-                }
+                ...p,
+                ...(updated || {}),
+                title: formData.title,
+                sku: formData.sku || p.sku,
+                category: formData.category,
+                brand: formData.brand || p.brand,
+                price: Number(formData.price),
+                sale_price: formData.salePrice ? Number(formData.salePrice) : null,
+                stock_units: stockNum,
+                stock_status: stockNum <= 0 ? 'Out of stock' : stockNum <= 10 ? 'Low stock' : 'In stock',
+                status: formData.publish ? 'Published' : 'Draft',
+                approval_status: formData.publish ? 'Approved' : 'Draft',
+                image: primaryImage,
+                images: allImages,
+                isAuthenticNepal: formData.isAuthenticNepal,
+                description: formData.description,
+                updated_at: 'Just now',
+              }
               : p
           );
           setMetrics({
@@ -995,57 +1026,37 @@ export const VendorProductsPage: React.FC = () => {
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={handleExportProductsCsv}
-            style={{
-              backgroundColor: '#FFFFFF',
-              color: '#334155',
-              border: '1px solid #E2E8F0',
-              padding: '7px 12px',
-              borderRadius: '5px',
-              fontSize: '12px',
-              fontWeight: 500,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-            }}
-          >
-            <Download size={14} /> Export CSV
-          </button>
-
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <button
             type="button"
             onClick={() => csvInputRef.current?.click()}
             style={{
               backgroundColor: '#FFFFFF',
-              color: '#334155',
+              color: '#0F172A',
               border: '1px solid #E2E8F0',
-              padding: '7px 12px',
-              borderRadius: '5px',
-              fontSize: '12px',
-              fontWeight: 500,
+              padding: '8px 16px',
+              borderRadius: '8px',
+              fontSize: '12.5px',
+              fontWeight: 600,
               cursor: 'pointer',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
             }}
           >
-            <Upload size={14} /> Import CSV
+            Import products
           </button>
 
           <button
             type="button"
             onClick={openCreateProductModal}
             style={{
-              backgroundColor: '#0B4EA2',
+              backgroundColor: '#EF4444',
               color: '#FFFFFF',
-              border: '1px solid #0B4EA2',
-              padding: '7px 14px',
-              borderRadius: '5px',
-              fontSize: '12px',
+              border: '1px solid #EF4444',
+              padding: '8px 16px',
+              borderRadius: '8px',
+              fontSize: '12.5px',
               fontWeight: 600,
               cursor: 'pointer',
               display: 'inline-flex',
@@ -1146,14 +1157,14 @@ export const VendorProductsPage: React.FC = () => {
               backgroundColor: '#FFFFFF',
               borderRadius: '6px',
               padding: '12px 14px',
-              border: '1px solid #E2E8F0',
+              border: '1px solid #FDBA74',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: '#64748B', letterSpacing: '0.4px' }}>
                 PENDING APPROVAL
               </span>
-              <Clock size={14} color="#64748B" />
+              <Clock size={14} color="#D97706" />
             </div>
             <div style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', marginTop: '6px' }}>
               {metrics.pendingApproval}
@@ -1171,7 +1182,7 @@ export const VendorProductsPage: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: '280px', flexWrap: 'wrap' }}>
               {/* Search Input Box */}
               <div style={{ position: 'relative', minWidth: '240px', flex: '0 1 280px' }}>
-                <Search size={14} color="#94A3B8" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                <Search size={14} color="#94A3B8" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
                 <input
                   type="text"
                   placeholder="Search products by name, SKU..."
@@ -1182,8 +1193,8 @@ export const VendorProductsPage: React.FC = () => {
                   }}
                   style={{
                     width: '100%',
-                    padding: '7px 10px 7px 32px',
-                    borderRadius: '5px',
+                    padding: '7px 12px 7px 34px',
+                    borderRadius: '8px',
                     border: '1px solid #E2E8F0',
                     backgroundColor: '#FFFFFF',
                     fontSize: '12px',
@@ -1201,8 +1212,8 @@ export const VendorProductsPage: React.FC = () => {
                   setSelectedCategory(e.target.value);
                 }}
                 style={{
-                  padding: '7px 10px',
-                  borderRadius: '5px',
+                  padding: '7px 12px',
+                  borderRadius: '20px',
                   border: '1px solid #E2E8F0',
                   backgroundColor: '#FFFFFF',
                   fontSize: '12px',
@@ -1211,7 +1222,7 @@ export const VendorProductsPage: React.FC = () => {
                   outline: 'none',
                 }}
               >
-                <option value="ALL">All Categories</option>
+                <option value="ALL">Category</option>
                 {categoriesList.map((cat) => (
                   <option key={cat} value={cat}>{cat}</option>
                 ))}
@@ -1225,8 +1236,8 @@ export const VendorProductsPage: React.FC = () => {
                   setSelectedStatus(e.target.value);
                 }}
                 style={{
-                  padding: '7px 10px',
-                  borderRadius: '5px',
+                  padding: '7px 12px',
+                  borderRadius: '20px',
                   border: '1px solid #E2E8F0',
                   backgroundColor: '#FFFFFF',
                   fontSize: '12px',
@@ -1235,7 +1246,7 @@ export const VendorProductsPage: React.FC = () => {
                   outline: 'none',
                 }}
               >
-                <option value="ALL">All Statuses</option>
+                <option value="ALL">Status</option>
                 <option value="Published">Published</option>
                 <option value="Pending review">Pending review</option>
                 <option value="Draft">Draft</option>
@@ -1250,8 +1261,8 @@ export const VendorProductsPage: React.FC = () => {
                   setSelectedStock(e.target.value);
                 }}
                 style={{
-                  padding: '7px 10px',
-                  borderRadius: '5px',
+                  padding: '7px 12px',
+                  borderRadius: '20px',
                   border: '1px solid #E2E8F0',
                   backgroundColor: '#FFFFFF',
                   fontSize: '12px',
@@ -1260,7 +1271,7 @@ export const VendorProductsPage: React.FC = () => {
                   outline: 'none',
                 }}
               >
-                <option value="ALL">All Stock</option>
+                <option value="ALL">Stock</option>
                 <option value="LOW_STOCK">Low Stock (≤10)</option>
                 <option value="OUT_OF_STOCK">Out of Stock (0)</option>
                 <option value="IN_STOCK">In Stock</option>
@@ -1274,8 +1285,8 @@ export const VendorProductsPage: React.FC = () => {
                   setSelectedBrand(e.target.value);
                 }}
                 style={{
-                  padding: '7px 10px',
-                  borderRadius: '5px',
+                  padding: '7px 12px',
+                  borderRadius: '20px',
                   border: '1px solid #E2E8F0',
                   backgroundColor: '#FFFFFF',
                   fontSize: '12px',
@@ -1284,7 +1295,7 @@ export const VendorProductsPage: React.FC = () => {
                   outline: 'none',
                 }}
               >
-                <option value="ALL">All Brands</option>
+                <option value="ALL">Brand</option>
                 {brandsList.map((brand) => (
                   <option key={brand} value={brand}>{brand}</option>
                 ))}
@@ -1294,8 +1305,8 @@ export const VendorProductsPage: React.FC = () => {
                 type="button"
                 onClick={() => setShowMoreFilters((prev) => !prev)}
                 style={{
-                  padding: '7px 10px',
-                  borderRadius: '5px',
+                  padding: '7px 12px',
+                  borderRadius: '20px',
                   border: showMoreFilters ? '1px solid #0B4EA2' : '1px solid #E2E8F0',
                   backgroundColor: showMoreFilters ? '#EFF6FF' : '#FFFFFF',
                   fontSize: '12px',
@@ -1305,6 +1316,23 @@ export const VendorProductsPage: React.FC = () => {
                 }}
               >
                 Price range
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowMoreFilters((prev) => !prev)}
+                style={{
+                  padding: '7px 12px',
+                  borderRadius: '20px',
+                  border: '1px solid #E2E8F0',
+                  backgroundColor: '#FFFFFF',
+                  fontSize: '12px',
+                  color: '#475569',
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                }}
+              >
+                + More filters
               </button>
             </div>
 
@@ -1516,6 +1544,44 @@ export const VendorProductsPage: React.FC = () => {
             </button>
             <button
               type="button"
+              onClick={() => {
+                setBulkPriceValue('');
+                setBulkModalType('price');
+              }}
+              style={{
+                backgroundColor: '#FFFFFF',
+                border: '1px solid #E2E8F0',
+                padding: '6px 12px',
+                borderRadius: '5px',
+                fontSize: '12px',
+                fontWeight: 500,
+                color: '#0F172A',
+                cursor: 'pointer',
+              }}
+            >
+              Update price
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setBulkCategoryValue(categoriesList[0] || 'Groceries');
+                setBulkModalType('category');
+              }}
+              style={{
+                backgroundColor: '#FFFFFF',
+                border: '1px solid #E2E8F0',
+                padding: '6px 12px',
+                borderRadius: '5px',
+                fontSize: '12px',
+                fontWeight: 500,
+                color: '#0F172A',
+                cursor: 'pointer',
+              }}
+            >
+              Change category
+            </button>
+            <button
+              type="button"
               onClick={handleExportProductsCsv}
               style={{
                 backgroundColor: '#FFFFFF',
@@ -1531,7 +1597,7 @@ export const VendorProductsPage: React.FC = () => {
                 gap: '5px',
               }}
             >
-              <Download size={13} /> Export CSV
+              <Download size={13} /> Export
             </button>
             <button
               type="button"
@@ -1895,14 +1961,14 @@ export const VendorProductsPage: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '12px', alignItems: 'stretch' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(245px, 1fr))', gap: '16px', alignItems: 'stretch' }}>
           {filteredProducts.map((p) => (
             <div
               key={p.id}
               onClick={() => handleOpenQuickView(p)}
               style={{
                 backgroundColor: '#FFFFFF',
-                borderRadius: '6px',
+                borderRadius: '12px',
                 border: '1px solid #E2E8F0',
                 overflow: 'hidden',
                 display: 'flex',
@@ -1911,7 +1977,7 @@ export const VendorProductsPage: React.FC = () => {
                 cursor: 'pointer',
               }}
             >
-              <div style={{ height: '165px', width: '100%', position: 'relative', overflow: 'hidden', backgroundColor: '#F8FAFC' }}>
+              <div style={{ height: '175px', width: '100%', position: 'relative', overflow: 'hidden', backgroundColor: '#F8FAFC' }}>
                 <img
                   src={p.image}
                   alt={p.title}
@@ -1919,14 +1985,14 @@ export const VendorProductsPage: React.FC = () => {
                 />
               </div>
 
-              <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', flex: 1 }}>
+              <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', flex: 1 }}>
                 <h3
                   title={p.title}
                   style={{
-                    fontSize: '14px',
+                    fontSize: '15px',
                     fontWeight: 600,
                     color: '#0F172A',
-                    margin: '0 0 4px 0',
+                    margin: '0 0 6px 0',
                     lineHeight: '1.3',
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
@@ -1936,8 +2002,8 @@ export const VendorProductsPage: React.FC = () => {
                   {p.title}
                 </h3>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px' }}>
-                  <span style={{ fontSize: '11.5px', color: '#64748B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', gap: '8px' }}>
+                  <span style={{ fontSize: '12px', color: '#64748B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>
                     {p.sku}
                   </span>
                   <span
@@ -1945,13 +2011,13 @@ export const VendorProductsPage: React.FC = () => {
                       fontSize: '11px',
                       color: '#475569',
                       backgroundColor: '#F8FAFC',
-                      padding: '2px 8px',
-                      borderRadius: '4px',
+                      padding: '3px 8px',
+                      borderRadius: '6px',
                       border: '1px solid #E2E8F0',
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
-                      maxWidth: '110px',
+                      maxWidth: '120px',
                       flexShrink: 0,
                     }}
                   >
@@ -1959,13 +2025,13 @@ export const VendorProductsPage: React.FC = () => {
                   </span>
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-                    <span style={{ fontSize: '15px', fontWeight: 700, color: '#0F172A' }}>
+                    <span style={{ fontSize: '15.5px', fontWeight: 700, color: '#0F172A' }}>
                       NPR {p.price.toLocaleString()}
                     </span>
                     {p.original_price && p.original_price !== p.price && (
-                      <span style={{ fontSize: '11px', color: '#94A3B8', textDecoration: 'line-through' }}>
+                      <span style={{ fontSize: '11.5px', color: '#94A3B8', textDecoration: 'line-through' }}>
                         NPR {p.original_price.toLocaleString()}
                       </span>
                     )}
@@ -1979,7 +2045,7 @@ export const VendorProductsPage: React.FC = () => {
                         backgroundColor: p.stock_units === 0 ? '#DC2626' : p.stock_units <= 10 ? '#D97706' : '#059669',
                       }}
                     />
-                    <span style={{ fontWeight: 500, color: '#334155', fontSize: '12px' }}>
+                    <span style={{ fontWeight: 500, color: '#334155', fontSize: '12.5px' }}>
                       {p.stock_units} units
                     </span>
                   </div>
@@ -1988,7 +2054,11 @@ export const VendorProductsPage: React.FC = () => {
                 <div style={{ borderTop: '1px solid #E2E8F0', marginBottom: '10px' }} />
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
-                  {renderStatusBadge(p.status)}
+                  {p.status === 'Published' ? (
+                    <span style={{ color: '#059669', fontWeight: 600, fontSize: '12.5px' }}>Published</span>
+                  ) : (
+                    renderStatusBadge(p.status)
+                  )}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <span style={{ fontSize: '12px', color: '#64748B' }}>
                       {p.sales_count > 0 ? `${p.sales_count} sold` : '—'}
@@ -2061,8 +2131,8 @@ export const VendorProductsPage: React.FC = () => {
                     height: '30px',
                     padding: '0 8px',
                     borderRadius: '5px',
-                    border: pageNum === currentPage ? '1px solid #0B4EA2' : '1px solid #E2E8F0',
-                    backgroundColor: pageNum === currentPage ? '#0B4EA2' : '#FFFFFF',
+                    border: pageNum === currentPage ? '1px solid #DC2626' : '1px solid #E2E8F0',
+                    backgroundColor: pageNum === currentPage ? '#DC2626' : '#FFFFFF',
                     color: pageNum === currentPage ? '#FFFFFF' : '#475569',
                     fontWeight: pageNum === currentPage ? 600 : 500,
                     fontSize: '12px',
@@ -2184,35 +2254,37 @@ export const VendorProductsPage: React.FC = () => {
             </div>
 
             {/* SALES PERFORMANCE Section */}
-            <div style={{ padding: '0 24px 18px 24px' }}>
-              <div style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px', color: '#64748B', marginBottom: '10px' }}>
+            <div style={{ padding: '0 24px 16px 24px' }}>
+              <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: '#64748B', marginBottom: '8px' }}>
                 SALES PERFORMANCE
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
-                <div style={{ backgroundColor: '#F8FAFC', borderRadius: '8px', padding: '12px 14px', border: '1px solid #ECECEC' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+                <div style={{ backgroundColor: '#F8FAFC', borderRadius: '6px', padding: '10px 12px', border: '1px solid #E2E8F0' }}>
                   <div style={{ fontSize: '11px', color: '#64748B' }}>Total Sold</div>
-                  <div style={{ fontSize: '18px', fontWeight: 800, color: '#0F172A', marginTop: '4px' }}>
-                    {quickViewProduct.total_sold ?? 124}
+                  <div style={{ fontSize: '17px', fontWeight: 700, color: '#0F172A', marginTop: '3px' }}>
+                    {quickViewProduct.total_sold ?? quickViewProduct.sales_count ?? 0}
                   </div>
                 </div>
-                <div style={{ backgroundColor: '#F8FAFC', borderRadius: '8px', padding: '12px 14px', border: '1px solid #ECECEC' }}>
+                <div style={{ backgroundColor: '#F8FAFC', borderRadius: '6px', padding: '10px 12px', border: '1px solid #E2E8F0' }}>
                   <div style={{ fontSize: '11px', color: '#64748B' }}>Revenue</div>
-                  <div style={{ fontSize: '18px', fontWeight: 800, color: '#0F172A', marginTop: '4px' }}>
-                    {quickViewProduct.revenue || 'NPR 62K'}
+                  <div style={{ fontSize: '17px', fontWeight: 700, color: '#0F172A', marginTop: '3px' }}>
+                    {typeof quickViewProduct.revenue === 'number'
+                      ? `NPR ${quickViewProduct.revenue.toLocaleString()}`
+                      : quickViewProduct.revenue || 'NPR 0'}
                   </div>
                 </div>
-                <div style={{ backgroundColor: '#F8FAFC', borderRadius: '8px', padding: '12px 14px', border: '1px solid #ECECEC' }}>
+                <div style={{ backgroundColor: '#F8FAFC', borderRadius: '6px', padding: '10px 12px', border: '1px solid #E2E8F0' }}>
                   <div style={{ fontSize: '11px', color: '#64748B' }}>Last 30 Days</div>
-                  <div style={{ fontSize: '18px', fontWeight: 800, color: '#0F172A', marginTop: '4px' }}>
-                    {quickViewProduct.last_30_days_sold ?? 42}
+                  <div style={{ fontSize: '17px', fontWeight: 700, color: '#0F172A', marginTop: '3px' }}>
+                    {quickViewProduct.last_30_days_sold ?? 0}
                   </div>
                 </div>
               </div>
             </div>
 
             {/* Main Image + Gallery Thumbnails */}
-            <div style={{ padding: '0 24px 20px 24px' }}>
-              <div style={{ height: '190px', width: '100%', borderRadius: '12px', overflow: 'hidden', backgroundColor: '#F8FAFC', marginBottom: '10px' }}>
+            <div style={{ padding: '0 24px 18px 24px' }}>
+              <div style={{ height: '190px', width: '100%', borderRadius: '6px', overflow: 'hidden', backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', marginBottom: '8px' }}>
                 <img
                   src={
                     quickViewProduct.images && quickViewProduct.images[selectedDrawerImageIdx]
@@ -2231,12 +2303,12 @@ export const VendorProductsPage: React.FC = () => {
                       key={idx}
                       onClick={() => setSelectedDrawerImageIdx(idx)}
                       style={{
-                        width: '56px',
-                        height: '56px',
-                        borderRadius: '8px',
+                        width: '52px',
+                        height: '52px',
+                        borderRadius: '5px',
                         overflow: 'hidden',
                         cursor: 'pointer',
-                        border: idx === selectedDrawerImageIdx ? '2px solid #2563EB' : '1px solid #ECECEC',
+                        border: idx === selectedDrawerImageIdx ? '2px solid #0B4EA2' : '1px solid #E2E8F0',
                       }}
                     >
                       <img src={img} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -2296,7 +2368,7 @@ export const VendorProductsPage: React.FC = () => {
                 DESCRIPTION
               </div>
               <p style={{ fontSize: '13px', color: '#475569', lineHeight: '1.5', margin: 0 }}>
-                {quickViewProduct.description || 'Premium long-grain basmati rice sourced from the fertile plains of Nepal. Perfect for biryani, pulao, and everyday cooking.'}
+                {quickViewProduct.description || 'No product description provided.'}
               </p>
               <div style={{ fontSize: '11.5px', color: '#94A3B8', marginTop: '14px' }}>
                 Last updated: {quickViewProduct.updated_at}
@@ -2321,7 +2393,7 @@ export const VendorProductsPage: React.FC = () => {
                   onClick={() => openEditProductModal(quickViewProduct)}
                   style={{
                     flex: 1,
-                    backgroundColor: '#0B4EA2',
+                    backgroundColor: '#DC2626',
                     color: '#FFFFFF',
                     border: 'none',
                     padding: '9px 12px',
@@ -2477,7 +2549,7 @@ export const VendorProductsPage: React.FC = () => {
                 <line x1="12" y1="17" x2="12.01" y2="17" />
               </svg>
               <span style={{ fontWeight: 500 }}>
-                This product has {deleteModalProduct.stock_units} units in stock and {deleteModalProduct.pending_orders || 12} pending orders.
+                This product has {deleteModalProduct.stock_units} units in stock and {deleteModalProduct.pending_orders ?? 0} pending orders.
               </span>
             </div>
 
@@ -2817,6 +2889,101 @@ export const VendorProductsPage: React.FC = () => {
                   style={{ backgroundColor: '#0B4EA2', color: '#FFFFFF', border: 'none', padding: '7px 16px', borderRadius: '5px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
                 >
                   {isSubmitting ? 'Saving...' : 'Save Product'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* 10. BULK UPDATE PRICE / CATEGORY MODAL */}
+      {/* ========================================================================= */}
+      {bulkModalType && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 130,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: 'rgba(15, 23, 42, 0.45)',
+          }}
+          onClick={() => setBulkModalType(null)}
+        >
+          <div
+            style={{
+              width: '400px',
+              maxWidth: '92vw',
+              backgroundColor: '#FFFFFF',
+              borderRadius: '7px',
+              border: '1px solid #E2E8F0',
+              padding: '20px',
+              boxShadow: '0 10px 30px rgba(0,0,0,0.12)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+              <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#0F172A', margin: 0 }}>
+                {bulkModalType === 'price' ? 'Bulk Update Price' : 'Bulk Change Category'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setBulkModalType(null)}
+                style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p style={{ fontSize: '12.5px', color: '#64748B', margin: '0 0 14px 0' }}>
+              Applying to {selectedIds.length} selected product(s).
+            </p>
+            <form onSubmit={bulkModalType === 'price' ? handleBulkUpdatePrice : handleBulkChangeCategory} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {bulkModalType === 'price' ? (
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                    New Price (NPR) *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    placeholder="e.g. 550"
+                    value={bulkPriceValue}
+                    onChange={(e) => setBulkPriceValue(e.target.value)}
+                    style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                    Target Category *
+                  </label>
+                  <select
+                    value={bulkCategoryValue}
+                    onChange={(e) => setBulkCategoryValue(e.target.value)}
+                    style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '13px', backgroundColor: '#FFFFFF', outline: 'none' }}
+                  >
+                    {categoriesList.map((cat) => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '4px' }}>
+                <button
+                  type="button"
+                  onClick={() => setBulkModalType(null)}
+                  style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', padding: '7px 14px', borderRadius: '5px', fontSize: '12.5px', fontWeight: 500, cursor: 'pointer', color: '#334155' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={{ backgroundColor: '#0B4EA2', color: '#FFFFFF', border: 'none', padding: '7px 14px', borderRadius: '5px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Apply to {selectedIds.length} products
                 </button>
               </div>
             </form>

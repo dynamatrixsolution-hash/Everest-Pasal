@@ -455,6 +455,20 @@ export class VendorRepository {
           WHERE oi.listing_variant_id = lv.id
         ), 0)::int as sales_count,
         COALESCE((
+          SELECT SUM(oi.quantity)::int
+          FROM ep_commerce.tb_ep_commerce_ord_order_item_detail oi
+          JOIN ep_commerce.tb_ep_commerce_ord_order_master om ON om.id = oi.order_id
+          WHERE oi.listing_variant_id = lv.id
+            AND om.created_at >= NOW() - INTERVAL '30 days'
+        ), 0)::int as last_30_days_sold,
+        COALESCE((
+          SELECT COUNT(DISTINCT om.id)::int
+          FROM ep_commerce.tb_ep_commerce_ord_order_item_detail oi
+          JOIN ep_commerce.tb_ep_commerce_ord_order_master om ON om.id = oi.order_id
+          WHERE oi.listing_variant_id = lv.id
+            AND UPPER(COALESCE(om.order_status, '')) IN ('PENDING', 'CONFIRMED', 'PROCESSING', 'PACKED', 'PLACED')
+        ), 0)::int as pending_orders,
+        COALESCE((
           SELECT SUM(oi.line_total)::numeric 
           FROM ep_commerce.tb_ep_commerce_ord_order_item_detail oi 
           WHERE oi.listing_variant_id = lv.id
@@ -511,6 +525,9 @@ export class VendorRepository {
         stock_units: stockUnits,
         stock_status: stockStatus,
         sales_count: Number(p.sales_count || 0),
+        total_sold: Number(p.sales_count || 0),
+        last_30_days_sold: Number(p.last_30_days_sold || 0),
+        pending_orders: Number(p.pending_orders || 0),
         revenue: Number(p.revenue || 0),
         image: mediaUrls[0] || p.image,
         images: mediaUrls,
