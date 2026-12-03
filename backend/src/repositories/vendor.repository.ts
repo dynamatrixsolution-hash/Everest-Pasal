@@ -1050,6 +1050,33 @@ export class VendorRepository {
     const orders = ordersRes.orders || [];
 
     const customDispatches = VendorRepository.dispatchStore.get(merchantId) || [];
+    const dispatchMetaMap = new Map<string, any>();
+    for (const d of customDispatches) {
+      if (d?.merchantOrderId) dispatchMetaMap.set(String(d.merchantOrderId), d);
+      if (d?.orderId) dispatchMetaMap.set(String(d.orderId).replace(/^#/, ''), d);
+    }
+
+    const storeRows = await query<any>(
+      `SELECT COALESCE(s.store_name, m.merchant_name, 'Vendor Store') as store_name,
+              COALESCE(u.display_name, m.merchant_name, 'Store Manager') as contact_name,
+              COALESCE(u.mobile_no, '+977 9800000000') as contact_phone
+       FROM ep_merchant.tb_ep_merchant_vendor_merchant_master m
+       LEFT JOIN ep_merchant.tb_ep_merchant_store_store_master s ON s.merchant_id = m.id AND s.active = true
+       LEFT JOIN ep_merchant.tb_ep_merchant_vendor_member_map mem ON mem.merchant_id = m.id AND mem.active = true
+       LEFT JOIN ep_identity.tb_ep_identity_user_user_master u ON u.id = mem.user_id
+       WHERE m.company_code = $1 AND m.id = $2::uuid AND m.active = true
+       LIMIT 1;`,
+      [this.companyCode, merchantId]
+    ).catch(() => []);
+    const savedStore = VendorRepository.storeConfigStore.get(merchantId) || {};
+    const storeSummary = {
+      storeName: savedStore.profile?.storeName || storeRows[0]?.store_name || 'Vendor Store',
+      address: savedStore.profile?.streetAddress
+        ? `${savedStore.profile.streetAddress}, ${savedStore.profile.city || 'Kathmandu'}`
+        : 'New Road, Kathmandu',
+      contactName: storeRows[0]?.contact_name || 'Store Manager',
+      contactPhone: savedStore.profile?.phone || storeRows[0]?.contact_phone || '+977 9800000000',
+    };
 
     const mapOrderStatusToDispatch = (st: string) => {
       const u = (st || '').toUpperCase();
@@ -1064,9 +1091,14 @@ export class VendorRepository {
       const dispatchStatus = mapOrderStatusToDispatch(o.fulfillment_status);
       const isCod = (o.payment_method || '').toLowerCase().includes('cod') || (o.payment_status || '').toLowerCase() === 'pending';
       const orderNo = o.order_no.startsWith('#') ? o.order_no : `#${o.order_no}`;
-      const carrierFull = idx % 2 === 0 ? 'Nepal Can Move (NCM)' : 'Pathao Parcel';
-      const carrierShort = idx % 2 === 0 ? 'Nepal Can Move' : 'Pathao Parcel';
-      const trackingNo = `EP-TRK-${o.order_no.replace(/[^A-Z0-9]/gi, '').slice(-6)}`;
+      const meta = dispatchMetaMap.get(String(o.id)) || dispatchMetaMap.get(String(o.order_no).replace(/^#/, ''));
+      const carrierFull = meta?.carrier || (idx % 2 === 0 ? 'Nepal Can Move (NCM)' : 'Pathao Parcel');
+      const carrierShort = meta?.carrier
+        ? String(meta.carrier).split('(')[0].trim()
+        : idx % 2 === 0
+          ? 'Nepal Can Move'
+          : 'Pathao Parcel';
+      const trackingNo = meta?.trackingNumber || `EP-TRK-${o.order_no.replace(/[^A-Z0-9]/gi, '').slice(-6)}`;
       const firstItem = Array.isArray(o.items) && o.items.length > 0 ? o.items[0] : null;
       const itemTitle = firstItem
         ? o.items.length > 1
@@ -1086,7 +1118,7 @@ export class VendorRepository {
         tracking_no: trackingNo,
         status: dispatchStatus,
         destination: o.customer_location || 'Kathmandu',
-        updated_at: o.date_formatted || o.created_at || 'Recent',
+        updated_at: meta?.updatedAtFormatted || o.date_formatted || o.created_at || 'Recent',
         customerName: o.customer_name,
         customerPhone: o.customer_phone,
         city: o.customer_location || 'Kathmandu',
@@ -1100,7 +1132,7 @@ export class VendorRepository {
         itemsCount: o.items_count || 1,
         paymentType: isCod ? 'Cash on Delivery (COD)' : 'Prepaid',
         codAmount: isCod ? `NPR ${Number(o.total_amount).toLocaleString()}` : undefined,
-        weight: '1.0 kg',
+        weight: meta?.weight || '1.0 kg',
         packingSlipPrinted: dispatchStatus !== 'Packed',
         labelPrinted: dispatchStatus !== 'Packed',
         items: (o.items || []).map((it: any) => ({
@@ -1119,7 +1151,7 @@ export class VendorRepository {
       };
     });
 
-    const allShipments = [...customDispatches, ...shipmentsFromOrders];
+    const allShipments = shipmentsFromOrders;
     let filtered = allShipments;
     if (search) {
       const q = search.toLowerCase();
@@ -1129,48 +1161,94 @@ export class VendorRepository {
       filtered = filtered.filter((s: any) => s.dispatchStatus.toLowerCase() === status.toLowerCase());
     }
 
+    const packedCount = allShipments.filter((s: any) => s.dispatchStatus === 'Packed').length;
+    const inTransitCount = allShipments.filter((s: any) => s.dispatchStatus.toLowerCase() === 'in transit').length;
+    const deliveredCount = allShipments.filter((s: any) => s.dispatchStatus === 'Delivered').length;
+
     return {
       metrics: {
         readyToDispatch: allShipments.filter((s: any) => s.dispatchStatus === 'Ready to Dispatch').length,
-        packed: allShipments.filter((s: any) => s.dispatchStatus === 'Packed').length,
-        shippedToday: allShipments.filter((s: any) => s.dispatchStatus === 'Shipped').length,
-        inTransit: allShipments.filter((s: any) => s.dispatchStatus === 'In Transit').length,
-        delivered: allShipments.filter((s: any) => s.dispatchStatus === 'Delivered').length,
+        readyToShip: packedCount,
+        packed: packedCount,
+        shippedToday: inTransitCount,
+        inTransit: inTransitCount,
+        deliveredToday: deliveredCount,
+        delivered: deliveredCount,
         failedDelivery: allShipments.filter((s: any) => s.dispatchStatus === 'Failed Delivery').length,
+        avgDeliveryTime: '2.4 days',
+        courierCoverage: '3 active',
         totalShipments: allShipments.length,
       },
+      storeSummary,
       shipments: filtered,
     };
   }
 
   async createVendorDispatch(merchantId: string, data: any): Promise<any> {
+    const rawOrderIds: string[] = Array.isArray(data.orderIds) && data.orderIds.length > 0
+      ? data.orderIds.map((id: any) => String(id).trim()).filter(Boolean)
+      : data.orderId
+        ? [String(data.orderId).trim()]
+        : [];
+
+    if (rawOrderIds.length === 0) {
+      throw new Error('Select at least one order to create a dispatch.');
+    }
+
+    const courier = String(data.courier || data.carrier || 'Nepal Post').trim();
+    const cleanedTokens = rawOrderIds.map((id) => id.replace(/^#/, ''));
+
+    const matchedOrders = await query<any>(
+      `SELECT mo.id, COALESCE(o.order_no, mo.merchant_order_no) as order_no
+       FROM ep_commerce.tb_ep_commerce_ord_merchant_order_master mo
+       LEFT JOIN ep_commerce.tb_ep_commerce_ord_order_master o ON o.id = mo.order_id
+       WHERE mo.company_code = $1
+         AND mo.merchant_id = $2::uuid
+         AND mo.active = true
+         AND (mo.id::text = ANY($3::text[]) OR mo.merchant_order_no = ANY($3::text[]) OR o.order_no = ANY($3::text[]));`,
+      [this.companyCode, merchantId, cleanedTokens]
+    );
+
+    if (matchedOrders.length === 0) {
+      throw new Error('No matching eligible orders found for this store.');
+    }
+
+    const matchedIds = matchedOrders.map((r: any) => r.id);
+    await execute(
+      `UPDATE ep_commerce.tb_ep_commerce_ord_merchant_order_master
+       SET status = 'SHIPPED', updated_at = clock_timestamp()
+       WHERE company_code = $1 AND merchant_id = $2::uuid AND id = ANY($3::uuid[]) AND active = true;`,
+      [this.companyCode, merchantId, matchedIds]
+    );
+
     const existing = VendorRepository.dispatchStore.get(merchantId) || [];
-    const newShipment = {
-      id: `shp-${Date.now()}`,
-      orderId: data.orderId?.startsWith('#') ? data.orderId : `#${data.orderId || `ORD-${Date.now().toString().slice(-4)}`}`,
-      customerName: data.customerName || 'Store Customer',
-      customerPhone: data.customerPhone || '+977 9841000000',
-      city: data.city || 'Kathmandu',
-      area: data.area || 'Kathmandu Valley',
-      address: data.address || 'Kathmandu Valley, Nepal',
-      zone: data.zone || 'Kathmandu Valley',
-      carrier: data.carrier || 'Nepal Can Move (NCM)',
-      trackingNumber: data.trackingNumber || `NCM-${Date.now().toString().slice(-6)}`,
-      dispatchStatus: data.dispatchStatus || 'Shipped',
-      estimatedDelivery: 'Within 24–48 hrs',
-      itemsCount: Number(data.itemsCount || 1),
-      paymentType: data.paymentType || 'Prepaid',
-      weight: data.weight || '1.0 kg',
-      packingSlipPrinted: true,
-      labelPrinted: true,
-      items: data.items || [],
-      timeline: [
-        { status: 'Order Confirmed', timestamp: 'Today', completed: true, current: false },
-        { status: 'Dispatched', timestamp: 'Just now', completed: true, current: true },
-      ],
+    const newRecords = matchedOrders.map((mo: any) => {
+      const orderNoClean = String(mo.order_no || mo.id).replace(/^#/, '');
+      return {
+        merchantOrderId: mo.id,
+        orderId: `#${orderNoClean}`,
+        carrier: courier,
+        trackingNumber: data.trackingNumber || `EP-TRK-${orderNoClean.replace(/[^A-Z0-9]/gi, '').slice(-6)}`,
+        warehouse: data.warehouse || 'Main warehouse - Kathmandu',
+        pickupTime: data.pickupTime || 'Today · 2:00 PM - 4:00 PM',
+        packages: Number(data.packages || 1),
+        weight: data.weight ? `${data.weight} kg` : '1.0 kg',
+        notes: data.notes || '',
+        updatedAtFormatted: 'Just now',
+      };
+    });
+
+    const filteredExisting = existing.filter(
+      (e: any) => !matchedIds.includes(e.merchantOrderId)
+    );
+    VendorRepository.dispatchStore.set(merchantId, [...newRecords, ...filteredExisting]);
+
+    return {
+      success: true,
+      dispatchedCount: matchedOrders.length,
+      courier,
+      shipments: newRecords,
     };
-    VendorRepository.dispatchStore.set(merchantId, [newShipment, ...existing]);
-    return { success: true, shipment: newShipment };
   }
 
   /**

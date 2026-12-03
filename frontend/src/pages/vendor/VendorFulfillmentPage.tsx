@@ -11,7 +11,7 @@ import { useRouter } from '../../router/index.js';
 import { ApiClient } from '../../api/client.js';
 import { Skeleton, SkeletonStatCards, SkeletonTable } from '../../components/Common/Skeleton.js';
 import { exportToPdf, exportToCsv } from '../../utils/documentExport.js';
-import { Download, Printer, FileDown, Package, Building2, Truck, CheckCircle2 } from 'lucide-react';
+import { Download, Printer, FileDown, Package, Building2, Truck, CheckCircle2, ListChecks, X } from 'lucide-react';
 
 interface ShipmentRecord {
   id: string;
@@ -147,18 +147,33 @@ export const VendorFulfillmentPage: React.FC = () => {
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
 
   // Dispatch Form States
+  const [selectedDispatchIds, setSelectedDispatchIds] = useState<string[]>([]);
+  const [dispatchOrderSearch, setDispatchOrderSearch] = useState<string>('');
+  const [isSubmittingDispatch, setIsSubmittingDispatch] = useState<boolean>(false);
+  const [dispatchError, setDispatchError] = useState<string | null>(null);
+  const [storeSummary, setStoreSummary] = useState<{
+    storeName: string;
+    address: string;
+    contactName: string;
+    contactPhone: string;
+  }>({
+    storeName: 'Vendor Store',
+    address: 'New Road, Kathmandu',
+    contactName: 'Store Manager',
+    contactPhone: '+977 9800000000',
+  });
   const [dispatchForm, setDispatchForm] = useState({
-    orderId: '#ORD-10482',
-    courier: 'Nepal Post',
+    orderId: '',
+    courier: 'Nepal Can Move (NCM)',
     serviceType: 'standard',
     warehouse: 'Main warehouse - Kathmandu',
     pickupTime: 'Today · 2:00 PM - 4:00 PM',
     packages: '1',
-    weight: '5.20',
+    weight: '1.50',
     length: '32',
     width: '24',
     height: '18',
-    notes: 'Keep dry. Food item — handle with care.',
+    notes: '',
   });
 
   const [shipments, setShipments] = useState<ShipmentRecord[]>([]);
@@ -171,45 +186,78 @@ export const VendorFulfillmentPage: React.FC = () => {
     courierCoverage: '0 active',
   });
 
-  useEffect(() => {
-    const fetchFulfillment = async () => {
-      try {
-        const res = await ApiClient.get<any>('/api/v1/vendor/fulfillment');
-        const rawShipments = res?.shipments ?? res?.data?.shipments;
-        const rawMetrics = res?.metrics ?? res?.data?.metrics;
-        if (Array.isArray(rawShipments)) {
-          const mapped: ShipmentRecord[] = rawShipments.map((s: any) => ({
-            id: s.id,
-            title: s.title || s.items?.[0]?.name || `Order ${s.order_no || s.orderId || ''}`,
-            order_no: s.order_no || s.orderId || `#${String(s.id).slice(0, 8)}`,
-            courier: s.courier || s.carrier || 'Nepal Can Move',
-            courier_full: s.courier_full || s.carrier || s.courier || 'Nepal Can Move',
-            tracking_no: s.tracking_no || s.trackingNumber || `EP-TRK-${String(s.id).slice(0, 6).toUpperCase()}`,
-            status: (s.status || s.dispatchStatus || 'Packed') as ShipmentRecord['status'],
-            destination: s.destination || s.city || 'Kathmandu',
-            updated_at: s.updated_at || s.timeline?.[0]?.timestamp || 'Recent',
-            image: s.image || s.items?.[0]?.image || '/images/hero_tea_coffee.jpg',
-          }));
-          setShipments(mapped);
-          setSelectedIds(mapped.slice(0, 3).map((s) => s.id));
-        }
-        if (rawMetrics) {
-          setFulfillmentMetrics({
-            readyToShip: Number(rawMetrics.readyToShip ?? 0),
-            inTransit: Number(rawMetrics.inTransit ?? 0),
-            deliveredToday: Number(rawMetrics.deliveredToday ?? 0),
-            avgDeliveryTime: rawMetrics.avgDeliveryTime || '2.4 days',
-            courierCoverage: rawMetrics.courierCoverage || '3 active',
-          });
-        }
-      } catch {
-        setShipments(FALLBACK_SHIPMENTS);
-      } finally {
-        setIsLoading(false);
+  const fetchFulfillment = async () => {
+    try {
+      const res = await ApiClient.get<any>('/api/v1/vendor/fulfillment');
+      const rawShipments = res?.shipments ?? res?.data?.shipments;
+      const rawMetrics = res?.metrics ?? res?.data?.metrics;
+      const rawStore = res?.storeSummary ?? res?.data?.storeSummary;
+      if (rawStore) {
+        setStoreSummary({
+          storeName: rawStore.storeName || 'Vendor Store',
+          address: rawStore.address || 'New Road, Kathmandu',
+          contactName: rawStore.contactName || 'Store Manager',
+          contactPhone: rawStore.contactPhone || '+977 9800000000',
+        });
       }
-    };
+      if (Array.isArray(rawShipments)) {
+        const mapped: ShipmentRecord[] = rawShipments.map((s: any) => ({
+          id: s.id,
+          title: s.title || s.items?.[0]?.name || `Order ${s.order_no || s.orderId || ''}`,
+          order_no: s.order_no || s.orderId || `#${String(s.id).slice(0, 8)}`,
+          courier: s.courier || s.carrier || 'Nepal Can Move',
+          courier_full: s.courier_full || s.carrier || s.courier || 'Nepal Can Move',
+          tracking_no: s.tracking_no || s.trackingNumber || `EP-TRK-${String(s.id).slice(0, 6).toUpperCase()}`,
+          status: (s.status || s.dispatchStatus || 'Packed') as ShipmentRecord['status'],
+          destination: s.destination || s.city || 'Kathmandu',
+          updated_at: s.updated_at || s.timeline?.[0]?.timestamp || 'Recent',
+          image: s.image || s.items?.[0]?.image || '/images/hero_tea_coffee.jpg',
+        }));
+        setShipments(mapped);
+        setSelectedIds(mapped.slice(0, 3).map((s) => s.id));
+      }
+      if (rawMetrics) {
+        setFulfillmentMetrics({
+          readyToShip: Number(rawMetrics.readyToShip ?? 0),
+          inTransit: Number(rawMetrics.inTransit ?? 0),
+          deliveredToday: Number(rawMetrics.deliveredToday ?? 0),
+          avgDeliveryTime: rawMetrics.avgDeliveryTime || '2.4 days',
+          courierCoverage: rawMetrics.courierCoverage || '3 active',
+        });
+      }
+    } catch {
+      setShipments(FALLBACK_SHIPMENTS);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
     fetchFulfillment();
   }, []);
+
+  const openDispatchModal = (preferredId?: string) => {
+    const packedShipments = shipments.filter((s) => s.status === 'Packed');
+    let initialSelected: string[] = [];
+    if (preferredId) {
+      initialSelected = [preferredId];
+    } else {
+      const selectedPacked = selectedIds.filter((id) => packedShipments.some((s) => s.id === id));
+      if (selectedPacked.length > 0) {
+        initialSelected = selectedPacked;
+      } else if (packedShipments.length > 0) {
+        initialSelected = [packedShipments[0].id];
+      }
+    }
+    setSelectedDispatchIds(initialSelected);
+    setDispatchOrderSearch('');
+    setDispatchError(null);
+    setDispatchForm((prev) => ({
+      ...prev,
+      packages: String(Math.max(1, initialSelected.length)),
+    }));
+    setIsDispatchModalOpen(true);
+  };
 
   const filteredShipments = shipments.filter((s) => {
     const q = searchQuery.trim().toLowerCase();
@@ -391,7 +439,7 @@ export const VendorFulfillmentPage: React.FC = () => {
             <Download size={14} /> Export manifest
           </button>
           <button
-            onClick={() => setIsDispatchModalOpen(true)}
+            onClick={() => openDispatchModal()}
             style={{
               backgroundColor: '#E11D48',
               color: '#FFFFFF',
@@ -1046,7 +1094,7 @@ export const VendorFulfillmentPage: React.FC = () => {
             {/* Request courier pickup */}
             <div
               onClick={() => {
-                setIsDispatchModalOpen(true);
+                openDispatchModal(activeMenuShipment.id);
                 setActiveMenuShipment(null);
               }}
               style={{
@@ -1075,7 +1123,7 @@ export const VendorFulfillmentPage: React.FC = () => {
             {/* Edit pickup details */}
             <div
               onClick={() => {
-                setIsDispatchModalOpen(true);
+                openDispatchModal(activeMenuShipment.id);
                 setActiveMenuShipment(null);
               }}
               style={{
@@ -1103,388 +1151,458 @@ export const VendorFulfillmentPage: React.FC = () => {
       )}
 
       {/* ========================================================================= */}
-      {/* CREATE DISPATCH MODAL (Image 2) */}
+      {/* CREATE DISPATCH MODAL (Minimalist UI/UX + Live Backend Data) */}
       {/* ========================================================================= */}
-      {isDispatchModalOpen && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 120, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(15, 23, 42, 0.55)', padding: '20px' }}>
-          <div
-            style={{
-              width: '680px',
-              maxWidth: '96vw',
-              maxHeight: '92vh',
-              overflowY: 'auto',
-              backgroundColor: '#FFFFFF',
-              borderRadius: '12px',
-              padding: '24px',
-              boxShadow: '0 12px 36px rgba(0,0,0,0.2)',
-              position: 'relative',
-              textAlign: 'left',
-            }}
-          >
-            {/* Modal Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-              <div>
-                <h2 style={{ fontSize: '18px', fontWeight: 800, color: '#0F172A', margin: 0 }}>
-                  Create dispatch
-                </h2>
-                <p style={{ fontSize: '11.5px', color: '#64748B', margin: '3px 0 0 0' }}>
-                  Select packed orders and prepare the courier handoff.
-                </p>
-              </div>
-              <button
-                onClick={() => setIsDispatchModalOpen(false)}
-                style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', fontSize: '16px', padding: '4px' }}
-              >
-                ✕
-              </button>
-            </div>
+      {isDispatchModalOpen && (() => {
+        const packedShipments = shipments.filter((s) => s.status === 'Packed');
+        const filteredPacked = packedShipments.filter((s) => {
+          const q = dispatchOrderSearch.trim().toLowerCase();
+          return !q || s.order_no.toLowerCase().includes(q) || s.title.toLowerCase().includes(q) || s.destination.toLowerCase().includes(q);
+        });
+        const selectedDispatchShipments = shipments.filter((s) => selectedDispatchIds.includes(s.id));
+        const uniqueDestinations = Array.from(new Set(selectedDispatchShipments.map((s) => s.destination).filter(Boolean))).join(', ') || 'Kathmandu';
+        const feePerPkg = dispatchForm.serviceType === 'express' ? 220 : 150;
+        const pkgCount = Math.max(1, Number(dispatchForm.packages) || 1);
+        const estimatedFee = pkgCount * feePerPkg;
+        const trackingPreview =
+          selectedDispatchShipments.length === 1
+            ? `Tracking ${selectedDispatchShipments[0].tracking_no} is assigned and will be retained.`
+            : selectedDispatchShipments.length > 1
+              ? `${selectedDispatchShipments.length} shipment tracking numbers will be dispatched together.`
+              : 'Select at least one packed order to assign tracking.';
 
-            {/* 2-Column Grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '18px' }}>
-              {/* LEFT COLUMN: Select orders & Courier & service */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                {/* Select orders */}
+        return (
+          <div style={{ position: 'fixed', inset: 0, zIndex: 120, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(15, 23, 42, 0.5)', padding: '16px' }}>
+            <div
+              style={{
+                width: '680px',
+                maxWidth: '96vw',
+                maxHeight: '92vh',
+                overflowY: 'auto',
+                backgroundColor: '#FFFFFF',
+                borderRadius: '7px',
+                border: '1px solid #E2E8F0',
+                padding: '20px',
+                boxShadow: '0 8px 24px rgba(15, 23, 42, 0.14)',
+                position: 'relative',
+                textAlign: 'left',
+              }}
+            >
+              {/* Modal Header */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '14px', paddingBottom: '10px', borderBottom: '1px solid #F1F5F9' }}>
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#0F172A', marginBottom: '2px' }}>
-                    <span>🔀</span> Select orders
-                  </div>
-                  <div style={{ fontSize: '10.5px', color: '#64748B', marginBottom: '8px' }}>
-                    Only packed orders are eligible for dispatch.
+                  <h2 style={{ fontSize: '16px', fontWeight: 600, color: '#0F172A', margin: 0 }}>
+                    Create dispatch
+                  </h2>
+                  <p style={{ fontSize: '11.5px', color: '#64748B', margin: '2px 0 0 0' }}>
+                    Select packed orders and prepare the courier handoff.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsDispatchModalOpen(false)}
+                  aria-label="Close modal"
+                  style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center' }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {dispatchError && (
+                <div style={{ marginBottom: '12px', padding: '8px 12px', borderRadius: '5px', backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', color: '#DC2626', fontSize: '12px', fontWeight: 500 }}>
+                  {dispatchError}
+                </div>
+              )}
+
+              {/* 2-Column Grid */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
+                {/* LEFT COLUMN: Select orders & Courier & service */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 600, color: '#0F172A', marginBottom: '2px' }}>
+                      <ListChecks size={14} color="#0B4EA2" />
+                      <span>Select orders</span>
+                    </div>
+                    <div style={{ fontSize: '11px', color: '#64748B', marginBottom: '8px' }}>
+                      Only packed orders are eligible for dispatch ({packedShipments.length} available).
+                    </div>
+
+                    <div style={{ marginBottom: '8px' }}>
+                      <label style={{ fontSize: '11px', color: '#475569', fontWeight: 500, display: 'block', marginBottom: '4px' }}>Search Order ID or Product</label>
+                      <input
+                        type="text"
+                        placeholder="Filter by #ORD-... or product name"
+                        value={dispatchOrderSearch}
+                        onChange={(e) => setDispatchOrderSearch(e.target.value)}
+                        style={{
+                          width: '100%',
+                          padding: '7px 10px',
+                          borderRadius: '5px',
+                          border: '1px solid #E2E8F0',
+                          fontSize: '12px',
+                          backgroundColor: '#FFFFFF',
+                          color: '#0F172A',
+                          outline: 'none',
+                        }}
+                      />
+                    </div>
+
+                    {/* Dynamic Packed Orders List */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '165px', overflowY: 'auto' }}>
+                      {filteredPacked.length === 0 ? (
+                        <div style={{ padding: '14px', borderRadius: '6px', border: '1px dashed #CBD5E1', backgroundColor: '#F8FAFC', textAlign: 'center', fontSize: '11.5px', color: '#64748B' }}>
+                          No packed orders available for dispatch.
+                        </div>
+                      ) : (
+                        filteredPacked.map((s) => {
+                          const isChecked = selectedDispatchIds.includes(s.id);
+                          return (
+                            <label
+                              key={s.id}
+                              style={{
+                                border: isChecked ? '1px solid #0B4EA2' : '1px solid #E2E8F0',
+                                borderRadius: '6px',
+                                padding: '8px 10px',
+                                backgroundColor: isChecked ? '#EFF6FF' : '#FFFFFF',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() =>
+                                  setSelectedDispatchIds((prev) =>
+                                    prev.includes(s.id) ? prev.filter((id) => id !== s.id) : [...prev, s.id]
+                                  )
+                                }
+                                style={{ accentColor: '#0B4EA2', cursor: 'pointer' }}
+                              />
+                              <div style={{ width: '32px', height: '32px', borderRadius: '4px', overflow: 'hidden', flexShrink: 0, border: '1px solid #E2E8F0' }}>
+                                <img src={s.image || '/images/hero_tea_coffee.jpg'} alt={s.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                              </div>
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontSize: '12px', fontWeight: 600, color: '#0F172A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                  {s.title}
+                                </div>
+                                <div style={{ fontSize: '10.5px', color: '#64748B' }}>
+                                  {s.order_no} • {s.destination}
+                                </div>
+                              </div>
+                              <span style={{ backgroundColor: '#FEF3C7', color: '#D97706', fontSize: '10px', fontWeight: 600, padding: '2px 6px', borderRadius: '4px', flexShrink: 0 }}>
+                                {s.status}
+                              </span>
+                            </label>
+                          );
+                        })
+                      )}
+                    </div>
+                    <div style={{ fontSize: '11px', color: '#0B4EA2', marginTop: '6px', fontWeight: 500 }}>
+                      {selectedDispatchShipments.length} {selectedDispatchShipments.length === 1 ? 'order' : 'orders'} selected • Assigned to {dispatchForm.courier}
+                    </div>
                   </div>
 
-                  <div style={{ marginBottom: '8px' }}>
-                    <label style={{ fontSize: '10.5px', color: '#64748B', display: 'block', marginBottom: '3px' }}>Order ID</label>
-                    <input
-                      type="text"
-                      value={dispatchForm.orderId}
-                      onChange={(e) => setDispatchForm({ ...dispatchForm, orderId: e.target.value })}
-                      style={{
-                        width: '100%',
-                        padding: '7px 10px',
-                        borderRadius: '6px',
-                        border: '1px solid #E2E8F0',
-                        fontSize: '12px',
-                        backgroundColor: '#FFFFFF',
-                        color: '#0F172A',
-                        outline: 'none',
-                      }}
-                    />
+                  {/* Courier & service */}
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 600, color: '#0F172A', marginBottom: '8px' }}>
+                      <Package size={14} color="#0F172A" /> Courier &amp; service
+                    </div>
+
+                    <div style={{ marginBottom: '8px' }}>
+                      <label style={{ fontSize: '11px', color: '#475569', fontWeight: 500, display: 'block', marginBottom: '4px' }}>Courier *</label>
+                      <select
+                        value={dispatchForm.courier}
+                        onChange={(e) => setDispatchForm({ ...dispatchForm, courier: e.target.value })}
+                        style={{
+                          width: '100%',
+                          padding: '7px 10px',
+                          borderRadius: '5px',
+                          border: '1px solid #E2E8F0',
+                          fontSize: '12px',
+                          backgroundColor: '#FFFFFF',
+                          color: '#0F172A',
+                          outline: 'none',
+                        }}
+                      >
+                        <option value="Nepal Can Move (NCM)">Nepal Can Move (NCM)</option>
+                        <option value="Pathao Parcel">Pathao Parcel</option>
+                        <option value="Nepal Post">Nepal Post</option>
+                        <option value="Sagarmatha Express">Sagarmatha Express</option>
+                      </select>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                      <label style={{ border: dispatchForm.serviceType === 'standard' ? '1px solid #0B4EA2' : '1px solid #E2E8F0', borderRadius: '6px', padding: '8px 10px', backgroundColor: dispatchForm.serviceType === 'standard' ? '#EFF6FF' : '#FFFFFF', display: 'flex', alignItems: 'flex-start', gap: '6px', cursor: 'pointer' }}>
+                        <input
+                          type="radio"
+                          name="dispatchService"
+                          checked={dispatchForm.serviceType === 'standard'}
+                          onChange={() => setDispatchForm({ ...dispatchForm, serviceType: 'standard' })}
+                          style={{ accentColor: '#0B4EA2', marginTop: '2px' }}
+                        />
+                        <div>
+                          <div style={{ fontSize: '11.5px', fontWeight: 600, color: '#0F172A' }}>Standard</div>
+                          <div style={{ fontSize: '10px', color: '#64748B' }}>2–3 days • NPR 150</div>
+                        </div>
+                      </label>
+                      <label style={{ border: dispatchForm.serviceType === 'express' ? '1px solid #0B4EA2' : '1px solid #E2E8F0', borderRadius: '6px', padding: '8px 10px', backgroundColor: dispatchForm.serviceType === 'express' ? '#EFF6FF' : '#FFFFFF', display: 'flex', alignItems: 'flex-start', gap: '6px', cursor: 'pointer' }}>
+                        <input
+                          type="radio"
+                          name="dispatchService"
+                          checked={dispatchForm.serviceType === 'express'}
+                          onChange={() => setDispatchForm({ ...dispatchForm, serviceType: 'express' })}
+                          style={{ accentColor: '#0B4EA2', marginTop: '2px' }}
+                        />
+                        <div>
+                          <div style={{ fontSize: '11.5px', fontWeight: 600, color: '#0F172A' }}>Express</div>
+                          <div style={{ fontSize: '10px', color: '#64748B' }}>Same/Next day • NPR 220</div>
+                        </div>
+                      </label>
+                    </div>
+                    <div style={{ fontSize: '10.5px', color: '#64748B', marginTop: '6px' }}>
+                      {trackingPreview}
+                    </div>
+                  </div>
+                </div>
+
+                {/* RIGHT COLUMN: Pickup & warehouse & Package details */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 600, color: '#0F172A', marginBottom: '8px' }}>
+                      <Building2 size={14} color="#0F172A" /> Pickup &amp; warehouse
+                    </div>
+
+                    <div style={{ marginBottom: '8px' }}>
+                      <label style={{ fontSize: '11px', color: '#475569', fontWeight: 500, display: 'block', marginBottom: '4px' }}>Pickup warehouse *</label>
+                      <select
+                        value={dispatchForm.warehouse}
+                        onChange={(e) => setDispatchForm({ ...dispatchForm, warehouse: e.target.value })}
+                        style={{
+                          width: '100%',
+                          padding: '7px 10px',
+                          borderRadius: '5px',
+                          border: '1px solid #E2E8F0',
+                          fontSize: '12px',
+                          backgroundColor: '#FFFFFF',
+                          color: '#0F172A',
+                          outline: 'none',
+                        }}
+                      >
+                        <option value="Main warehouse - Kathmandu">Main warehouse – Kathmandu</option>
+                        <option value="Branch warehouse - Pokhara">Branch warehouse – Pokhara</option>
+                      </select>
+                    </div>
+
+                    {/* Dynamic Store Warehouse Card */}
+                    <div style={{ backgroundColor: '#F8FAFC', borderRadius: '6px', border: '1px solid #E2E8F0', padding: '8px 10px', marginBottom: '8px' }}>
+                      <div style={{ fontSize: '11.5px', fontWeight: 600, color: '#0F172A' }}>
+                        {storeSummary.storeName} • {storeSummary.address}
+                      </div>
+                      <div style={{ fontSize: '10.5px', color: '#64748B', marginTop: '2px' }}>
+                        Pickup contact: {storeSummary.contactName} • {storeSummary.contactPhone}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label style={{ fontSize: '11px', color: '#475569', fontWeight: 500, display: 'block', marginBottom: '4px' }}>Pickup date &amp; time *</label>
+                      <select
+                        value={dispatchForm.pickupTime}
+                        onChange={(e) => setDispatchForm({ ...dispatchForm, pickupTime: e.target.value })}
+                        style={{
+                          width: '100%',
+                          padding: '7px 10px',
+                          borderRadius: '5px',
+                          border: '1px solid #E2E8F0',
+                          fontSize: '12px',
+                          backgroundColor: '#FFFFFF',
+                          color: '#0F172A',
+                          outline: 'none',
+                        }}
+                      >
+                        <option value="Today · 2:00 PM - 4:00 PM">Today · 2:00 PM – 4:00 PM</option>
+                        <option value="Tomorrow · 10:00 AM - 12:00 PM">Tomorrow · 10:00 AM – 12:00 PM</option>
+                      </select>
+                    </div>
                   </div>
 
-                  {/* Selected Item Card */}
-                  <div
+                  {/* Package details */}
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 600, color: '#0F172A', marginBottom: '8px' }}>
+                      <Package size={14} color="#0F172A" /> Package details
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
+                      <div>
+                        <label style={{ fontSize: '11px', color: '#475569', fontWeight: 500, display: 'block', marginBottom: '3px' }}>Packages *</label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={dispatchForm.packages}
+                          onChange={(e) => setDispatchForm({ ...dispatchForm, packages: e.target.value })}
+                          style={{ width: '100%', padding: '6px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '12px' }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: '11px', color: '#475569', fontWeight: 500, display: 'block', marginBottom: '3px' }}>Total weight (kg) *</label>
+                        <input
+                          type="text"
+                          value={dispatchForm.weight}
+                          onChange={(e) => setDispatchForm({ ...dispatchForm, weight: e.target.value })}
+                          style={{ width: '100%', padding: '6px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '12px' }}
+                        />
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px', marginBottom: '8px' }}>
+                      <div>
+                        <label style={{ fontSize: '10.5px', color: '#475569', display: 'block', marginBottom: '2px' }}>Length (cm)</label>
+                        <input
+                          type="text"
+                          value={dispatchForm.length}
+                          onChange={(e) => setDispatchForm({ ...dispatchForm, length: e.target.value })}
+                          style={{ width: '100%', padding: '6px 8px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '12px' }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: '10.5px', color: '#475569', display: 'block', marginBottom: '2px' }}>Width (cm)</label>
+                        <input
+                          type="text"
+                          value={dispatchForm.width}
+                          onChange={(e) => setDispatchForm({ ...dispatchForm, width: e.target.value })}
+                          style={{ width: '100%', padding: '6px 8px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '12px' }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: '10.5px', color: '#475569', display: 'block', marginBottom: '2px' }}>Height (cm)</label>
+                        <input
+                          type="text"
+                          value={dispatchForm.height}
+                          onChange={(e) => setDispatchForm({ ...dispatchForm, height: e.target.value })}
+                          style={{ width: '100%', padding: '6px 8px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '12px' }}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label style={{ fontSize: '11px', color: '#475569', fontWeight: 500, display: 'block', marginBottom: '3px' }}>Handling notes</label>
+                      <input
+                        type="text"
+                        placeholder="Optional courier instructions (e.g. Fragile, Handle with care)"
+                        value={dispatchForm.notes}
+                        onChange={(e) => setDispatchForm({ ...dispatchForm, notes: e.target.value })}
+                        style={{ width: '100%', padding: '6px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '12px' }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Dynamic Dispatch summary Box */}
+              <div style={{ backgroundColor: '#F8FAFC', borderRadius: '6px', border: '1px solid #E2E8F0', padding: '12px 14px', marginTop: '14px' }}>
+                <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#0F172A' }}>Dispatch summary</div>
+                <div style={{ fontSize: '11px', color: '#64748B', marginBottom: '8px' }}>
+                  Review the courier handoff before creating your dispatch.
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '10px', fontSize: '11.5px' }}>
+                  <div>
+                    <div style={{ color: '#64748B', fontSize: '10.5px' }}>Orders / packages</div>
+                    <div style={{ fontWeight: 600, color: '#0F172A', marginTop: '2px' }}>
+                      {selectedDispatchShipments.length} {selectedDispatchShipments.length === 1 ? 'order' : 'orders'} • {pkgCount} {pkgCount === 1 ? 'package' : 'packages'}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ color: '#64748B', fontSize: '10.5px' }}>Courier / destination</div>
+                    <div style={{ fontWeight: 600, color: '#0F172A', marginTop: '2px' }}>
+                      {dispatchForm.courier} • {uniqueDestinations}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ color: '#64748B', fontSize: '10.5px' }}>Total weight</div>
+                    <div style={{ fontWeight: 600, color: '#0F172A', marginTop: '2px' }}>{dispatchForm.weight || '1.0'} kg</div>
+                  </div>
+                  <div>
+                    <div style={{ color: '#64748B', fontSize: '10.5px' }}>Estimated shipping fee</div>
+                    <div style={{ fontWeight: 700, color: '#0F172A', marginTop: '2px' }}>NPR {estimatedFee.toFixed(2)}</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Modal Bottom Actions */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '14px', flexWrap: 'wrap', gap: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setIsDispatchModalOpen(false)}
                     style={{
-                      border: '1.5px solid #1A56DB',
-                      borderRadius: '6px',
-                      padding: '8px 10px',
-                      backgroundColor: '#EFF6FF',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
+                      backgroundColor: '#FFFFFF',
+                      border: '1px solid #E2E8F0',
+                      color: '#0F172A',
+                      padding: '8px 14px',
+                      borderRadius: '5px',
+                      fontSize: '12px',
+                      fontWeight: 500,
+                      cursor: 'pointer',
                     }}
                   >
-                    <input type="checkbox" defaultChecked style={{ accentColor: '#1A56DB' }} />
-                    <div style={{ width: '32px', height: '32px', borderRadius: '4px', overflow: 'hidden', flexShrink: 0 }}>
-                      <img src="https://images.unsplash.com/photo-1586201375761-83865001e31c?w=100&auto=format&fit=crop&q=80" alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#0F172A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        Premium Basmati Rice
-                      </div>
-                      <div style={{ fontSize: '10px', color: '#64748B' }}>
-                        #ORD-10482 • Kathmandu
-                      </div>
-                    </div>
-                    <span style={{ backgroundColor: '#FEF3C7', color: '#D97706', fontSize: '9px', fontWeight: 700, padding: '2px 6px', borderRadius: '4px' }}>
-                      Packed
-                    </span>
-                  </div>
-                  <div style={{ fontSize: '10px', color: '#1A56DB', marginTop: '4px' }}>
-                    1 order selected • Assigned to Nepal Post
-                  </div>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSubmittingDispatch || selectedDispatchIds.length === 0}
+                    onClick={async () => {
+                      if (selectedDispatchIds.length === 0) {
+                        setDispatchError('Please select at least one packed order to dispatch.');
+                        return;
+                      }
+                      try {
+                        setIsSubmittingDispatch(true);
+                        setDispatchError(null);
+                        await ApiClient.post<any>('/api/v1/vendor/fulfillment/dispatch', {
+                          orderIds: selectedDispatchIds,
+                          courier: dispatchForm.courier,
+                          serviceType: dispatchForm.serviceType,
+                          warehouse: dispatchForm.warehouse,
+                          pickupTime: dispatchForm.pickupTime,
+                          packages: pkgCount,
+                          weight: dispatchForm.weight,
+                          notes: dispatchForm.notes,
+                        });
+                        await fetchFulfillment();
+                        setIsDispatchModalOpen(false);
+                        showToast(`Dispatch created for ${selectedDispatchIds.length} order(s) via ${dispatchForm.courier}.`);
+                      } catch (err: any) {
+                        setDispatchError(err?.message || 'Failed to create dispatch. Please try again.');
+                      } finally {
+                        setIsSubmittingDispatch(false);
+                      }
+                    }}
+                    style={{
+                      backgroundColor: '#0B4EA2',
+                      color: '#FFFFFF',
+                      border: '1px solid #0B4EA2',
+                      padding: '8px 16px',
+                      borderRadius: '5px',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      cursor: isSubmittingDispatch || selectedDispatchIds.length === 0 ? 'not-allowed' : 'pointer',
+                      opacity: isSubmittingDispatch || selectedDispatchIds.length === 0 ? 0.6 : 1,
+                    }}
+                  >
+                    {isSubmittingDispatch ? 'Creating...' : 'Create dispatch'}
+                  </button>
                 </div>
 
-                {/* Courier & service */}
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#0F172A', marginBottom: '8px' }}>
-                    <Package size={14} color="#0F172A" /> Courier &amp; service
-                  </div>
-
-                  <div style={{ marginBottom: '8px' }}>
-                    <label style={{ fontSize: '10.5px', color: '#64748B', display: 'block', marginBottom: '3px' }}>Courier *</label>
-                    <select
-                      value={dispatchForm.courier}
-                      onChange={(e) => setDispatchForm({ ...dispatchForm, courier: e.target.value })}
-                      style={{
-                        width: '100%',
-                        padding: '7px 10px',
-                        borderRadius: '6px',
-                        border: '1px solid #E2E8F0',
-                        fontSize: '12px',
-                        backgroundColor: '#FFFFFF',
-                        color: '#0F172A',
-                        outline: 'none',
-                      }}
-                    >
-                      <option value="Nepal Post">Nepal Post</option>
-                      <option value="Sagarmatha Express">Sagarmatha Express</option>
-                      <option value="Skyline Courier">Skyline Courier</option>
-                    </select>
-                  </div>
-
-                  {/* Standard delivery radio option */}
-                  <div style={{ border: '1px solid #E2E8F0', borderRadius: '6px', padding: '10px', backgroundColor: '#FFFFFF' }}>
-                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer' }}>
-                      <input type="radio" defaultChecked style={{ accentColor: '#1A56DB', marginTop: '2px' }} />
-                      <div>
-                        <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#0F172A' }}>Standard delivery</div>
-                        <div style={{ fontSize: '10px', color: '#64748B', marginTop: '1px' }}>
-                          Estimated 2–3 days • NPR 150.00 per package
-                        </div>
-                      </div>
-                    </label>
-                  </div>
-                  <div style={{ fontSize: '10px', color: '#64748B', marginTop: '6px' }}>
-                    Tracking NP-10482 is already assigned and will be retained.
-                  </div>
+                <div style={{ fontSize: '10.5px', color: '#64748B', maxWidth: '340px', textAlign: 'right' }}>
+                  Creating a dispatch updates order status to In Transit and assigns the courier.
                 </div>
-              </div>
-
-              {/* RIGHT COLUMN: Pickup & warehouse & Package details */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                {/* Pickup & warehouse */}
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#0F172A', marginBottom: '8px' }}>
-                    <Building2 size={14} color="#0F172A" /> Pickup &amp; warehouse
-                  </div>
-
-                  <div style={{ marginBottom: '8px' }}>
-                    <label style={{ fontSize: '10.5px', color: '#64748B', display: 'block', marginBottom: '3px' }}>Pickup warehouse *</label>
-                    <select
-                      value={dispatchForm.warehouse}
-                      onChange={(e) => setDispatchForm({ ...dispatchForm, warehouse: e.target.value })}
-                      style={{
-                        width: '100%',
-                        padding: '7px 10px',
-                        borderRadius: '6px',
-                        border: '1px solid #E2E8F0',
-                        fontSize: '12px',
-                        backgroundColor: '#FFFFFF',
-                        color: '#0F172A',
-                        outline: 'none',
-                      }}
-                    >
-                      <option value="Main warehouse - Kathmandu">Main warehouse – Kathmandu</option>
-                      <option value="Branch warehouse - Pokhara">Branch warehouse – Pokhara</option>
-                    </select>
-                  </div>
-
-                  {/* Warehouse address card */}
-                  <div style={{ backgroundColor: '#F8FAFC', borderRadius: '6px', border: '1px solid #E2E8F0', padding: '8px 10px', marginBottom: '8px' }}>
-                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#0F172A' }}>Manish Electronics • New Road, Kathmandu</div>
-                    <div style={{ fontSize: '10px', color: '#64748B', marginTop: '1px' }}>Pickup contact: Manish • +977 9800000000</div>
-                  </div>
-
-                  <div>
-                    <label style={{ fontSize: '10.5px', color: '#64748B', display: 'block', marginBottom: '3px' }}>Pickup date & time *</label>
-                    <select
-                      value={dispatchForm.pickupTime}
-                      onChange={(e) => setDispatchForm({ ...dispatchForm, pickupTime: e.target.value })}
-                      style={{
-                        width: '100%',
-                        padding: '7px 10px',
-                        borderRadius: '6px',
-                        border: '1px solid #E2E8F0',
-                        fontSize: '12px',
-                        backgroundColor: '#FFFFFF',
-                        color: '#0F172A',
-                        outline: 'none',
-                      }}
-                    >
-                      <option value="Today · 2:00 PM - 4:00 PM">Today · 2:00 PM – 4:00 PM</option>
-                      <option value="Tomorrow · 10:00 AM - 12:00 PM">Tomorrow · 10:00 AM – 12:00 PM</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Package details */}
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#0F172A', marginBottom: '8px' }}>
-                    <Package size={14} color="#0F172A" /> Package details
-                  </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
-                    <div>
-                      <label style={{ fontSize: '10.5px', color: '#64748B', display: 'block', marginBottom: '3px' }}>Packages *</label>
-                      <input
-                        type="text"
-                        value={dispatchForm.packages}
-                        onChange={(e) => setDispatchForm({ ...dispatchForm, packages: e.target.value })}
-                        style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '11.5px' }}
-                      />
-                    </div>
-                    <div>
-                      <label style={{ fontSize: '10.5px', color: '#64748B', display: 'block', marginBottom: '3px' }}>Total weight (kg) *</label>
-                      <input
-                        type="text"
-                        value={dispatchForm.weight}
-                        onChange={(e) => setDispatchForm({ ...dispatchForm, weight: e.target.value })}
-                        style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '11.5px' }}
-                      />
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px', marginBottom: '8px' }}>
-                    <div>
-                      <label style={{ fontSize: '10px', color: '#64748B', display: 'block', marginBottom: '2px' }}>Length (cm)</label>
-                      <input
-                        type="text"
-                        value={dispatchForm.length}
-                        onChange={(e) => setDispatchForm({ ...dispatchForm, length: e.target.value })}
-                        style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '11.5px' }}
-                      />
-                    </div>
-                    <div>
-                      <label style={{ fontSize: '10px', color: '#64748B', display: 'block', marginBottom: '2px' }}>Width (cm)</label>
-                      <input
-                        type="text"
-                        value={dispatchForm.width}
-                        onChange={(e) => setDispatchForm({ ...dispatchForm, width: e.target.value })}
-                        style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '11.5px' }}
-                      />
-                    </div>
-                    <div>
-                      <label style={{ fontSize: '10px', color: '#64748B', display: 'block', marginBottom: '2px' }}>Height (cm)</label>
-                      <input
-                        type="text"
-                        value={dispatchForm.height}
-                        onChange={(e) => setDispatchForm({ ...dispatchForm, height: e.target.value })}
-                        style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '11.5px' }}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label style={{ fontSize: '10.5px', color: '#64748B', display: 'block', marginBottom: '3px' }}>Handling notes</label>
-                    <input
-                      type="text"
-                      value={dispatchForm.notes}
-                      onChange={(e) => setDispatchForm({ ...dispatchForm, notes: e.target.value })}
-                      style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '11.5px' }}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Dispatch summary Box */}
-            <div style={{ backgroundColor: '#F8FAFC', borderRadius: '8px', border: '1px solid #E2E8F0', padding: '14px 16px', marginTop: '16px' }}>
-              <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#0F172A' }}>Dispatch summary</div>
-              <div style={{ fontSize: '10.5px', color: '#64748B', marginBottom: '10px' }}>
-                Review the courier handoff before creating your dispatch.
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px', fontSize: '11px' }}>
-                <div>
-                  <div style={{ color: '#64748B', fontSize: '10px' }}>Orders / packages</div>
-                  <div style={{ fontWeight: 700, color: '#0F172A', marginTop: '2px' }}>1 order • 1 package</div>
-                </div>
-                <div>
-                  <div style={{ color: '#64748B', fontSize: '10px' }}>Courier / destination</div>
-                  <div style={{ fontWeight: 700, color: '#0F172A', marginTop: '2px' }}>Nepal Post • Kathmandu</div>
-                </div>
-                <div>
-                  <div style={{ color: '#64748B', fontSize: '10px' }}>Total weight</div>
-                  <div style={{ fontWeight: 700, color: '#0F172A', marginTop: '2px' }}>5.20 kg</div>
-                </div>
-                <div>
-                  <div style={{ color: '#64748B', fontSize: '10px' }}>Estimated shipping fee</div>
-                  <div style={{ fontWeight: 800, color: '#0F172A', marginTop: '2px' }}>NPR 150.00</div>
-                </div>
-              </div>
-            </div>
-
-            {/* Modal Bottom Actions */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '16px', flexWrap: 'wrap', gap: '10px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <button
-                  onClick={() => setIsDispatchModalOpen(false)}
-                  style={{
-                    backgroundColor: '#FFFFFF',
-                    border: '1px solid #E2E8F0',
-                    color: '#0F172A',
-                    padding: '8px 16px',
-                    borderRadius: '6px',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={async () => {
-                    try {
-                      const res = await ApiClient.post<any>('/api/v1/vendor/fulfillment/dispatch', {
-                        orderId: dispatchForm.orderId,
-                        courier: dispatchForm.courier,
-                        destination: 'Kathmandu',
-                      });
-                      const created = res?.shipment ?? res?.data?.shipment;
-                      const cleanId = dispatchForm.orderId.replace(/^#/, '');
-                      setShipments((prev) => {
-                        const exists = prev.some((s) => s.id === cleanId || s.order_no === dispatchForm.orderId);
-                        if (exists) {
-                          return prev.map((s) =>
-                            s.id === cleanId || s.order_no === dispatchForm.orderId
-                              ? { ...s, status: 'In transit', courier: dispatchForm.courier, courier_full: dispatchForm.courier, updated_at: 'Just now' }
-                              : s
-                          );
-                        }
-                        return [
-                          created || {
-                            id: cleanId,
-                            title: 'Dispatched Order Package',
-                            order_no: `#${cleanId}`,
-                            courier: dispatchForm.courier,
-                            courier_full: dispatchForm.courier,
-                            tracking_no: `NP-${cleanId}`,
-                            status: 'In transit',
-                            destination: 'Kathmandu',
-                            updated_at: 'Just now',
-                            image: '/images/hero_tea_coffee.jpg',
-                          },
-                          ...prev,
-                        ];
-                      });
-                    } catch {
-                      // Local optimistic update
-                    }
-                    setIsDispatchModalOpen(false);
-                  }}
-                  style={{
-                    backgroundColor: '#E11D48',
-                    color: '#FFFFFF',
-                    border: 'none',
-                    padding: '8px 18px',
-                    borderRadius: '6px',
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    boxShadow: '0 1px 2px rgba(225, 29, 72, 0.2)',
-                  }}
-                >
-                  Create dispatch
-                </button>
-              </div>
-
-              <div style={{ fontSize: '10px', color: '#64748B', maxWidth: '360px', textAlign: 'right' }}>
-                Creating a dispatch requests pickup. Shipment stays Packed until the courier confirms handoff.
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };
