@@ -34,6 +34,8 @@ import {
   ChevronRight,
   Copy,
   ExternalLink,
+  Package,
+  Tag,
 } from 'lucide-react';
 
 export interface VendorProduct {
@@ -2614,282 +2616,371 @@ export const VendorProductsPage: React.FC = () => {
         >
           <div
             style={{
-              width: '560px',
-              maxWidth: '92vw',
+              width: '740px',
+              maxWidth: '94vw',
               maxHeight: '90vh',
               overflowY: 'auto',
               backgroundColor: '#FFFFFF',
-              borderRadius: '7px',
+              borderRadius: '10px',
               border: '1px solid #E2E8F0',
-              padding: '22px',
-              boxShadow: '0 10px 30px rgba(0,0,0,0.14)',
+              boxShadow: '0 14px 36px rgba(15, 23, 42, 0.16)',
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <h2 style={{ fontSize: '17px', fontWeight: 700, color: '#0F172A', margin: 0 }}>
-                {editingProduct ? 'Edit Product' : 'Add New Product'}
-              </h2>
+            {/* Modal Header */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '18px 22px 14px 22px', borderBottom: '1px solid #E2E8F0' }}>
+              <div>
+                <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#0F172A', margin: 0 }}>
+                  {editingProduct ? 'Edit product' : 'Add product'}
+                </h2>
+                <p style={{ fontSize: '12px', color: '#64748B', margin: '3px 0 0 0' }}>
+                  {editingProduct
+                    ? 'Update catalog details, pricing, stock levels, and storefront visibility.'
+                    : 'Create a new product listing with pricing, inventory, and product images.'}
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => { setIsAddModalOpen(false); setEditingProduct(null); }}
-                style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
+                style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: '4px' }}
               >
                 <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleCreateProduct} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Product Title *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Organic Mustard Oil 1L"
-                  value={formData.title}
-                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
-                />
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>SKU Code</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. EP-OIL-009"
-                    value={formData.sku}
-                    onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
-                    style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Category</label>
-                  <select
-                    value={formData.category}
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '13px', backgroundColor: '#FFFFFF', outline: 'none' }}
-                  >
-                    {categoriesList.map((cat) => (
-                      <option key={cat} value={cat}>{cat}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Price (NPR) *</label>
-                  <input
-                    type="number"
-                    required
-                    placeholder="500"
-                    value={formData.price}
-                    onChange={(e) => setFormData({ ...formData, price: e.target.value })}
-                    style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Sale Price (NPR)</label>
-                  <input
-                    type="number"
-                    placeholder="Optional"
-                    value={formData.salePrice}
-                    onChange={(e) => setFormData({ ...formData, salePrice: e.target.value })}
-                    style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Stock Quantity</label>
-                  <input
-                    type="number"
-                    placeholder="100"
-                    value={formData.stock}
-                    onChange={(e) => setFormData({ ...formData, stock: e.target.value })}
-                    style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Brand</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Himalayan Harvest"
-                  value={formData.brand}
-                  onChange={(e) => setFormData({ ...formData, brand: e.target.value })}
-                  style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
-                />
-              </div>
-
-              <div>
-                <input
-                  type="file"
-                  multiple
-                  ref={productFileInputRef}
-                  onChange={handleProductImageUpload}
-                  accept="image/png,image/jpeg,image/webp"
-                  style={{ display: 'none' }}
-                />
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                  <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>
-                    Product Images ({formData.images.length} selected)
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => productFileInputRef.current?.click()}
-                    disabled={isUploadingImage}
-                    style={{
-                      backgroundColor: '#EFF6FF',
-                      color: '#1D4ED8',
-                      border: '1px solid #BFDBFE',
-                      borderRadius: '4px',
-                      padding: '4px 10px',
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                    }}
-                  >
-                    <ImagePlus size={12} /> {isUploadingImage ? 'Uploading...' : 'Select Multiple Images'}
-                  </button>
-                </div>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <input
-                    type="url"
-                    placeholder="Paste image URL and click Add, or select multiple files above"
-                    value={formData.imageUrl}
-                    onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-                    style={{ flex: 1, padding: '8px 12px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const url = formData.imageUrl.trim();
-                      if (!url) return;
-                      setFormData((prev) => ({
-                        ...prev,
-                        images: prev.images.includes(url) ? prev.images : [...prev.images, url],
-                        imageUrl: '',
-                      }));
-                    }}
-                    style={{
-                      backgroundColor: '#F1F5F9',
-                      color: '#0F172A',
-                      border: '1px solid #CBD5E1',
-                      borderRadius: '6px',
-                      padding: '0 12px',
-                      fontSize: '12px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Add URL
-                  </button>
-                </div>
-                {formData.images.length > 0 && (
-                  <div style={{ marginTop: '10px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                    {formData.images.map((imgUrl, idx) => (
-                      <div key={`${imgUrl}-${idx}`} style={{ position: 'relative', width: '56px', height: '56px' }}>
-                        <img
-                          src={imgUrl}
-                          alt={`Product preview ${idx + 1}`}
-                          style={{ width: '56px', height: '56px', objectFit: 'cover', borderRadius: '6px', border: idx === 0 ? '2px solid #E11D48' : '1px solid #E2E8F0' }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setFormData((prev) => ({
-                              ...prev,
-                              images: prev.images.filter((_, i) => i !== idx),
-                            }))
-                          }
-                          title="Remove image"
-                          style={{
-                            position: 'absolute',
-                            top: '-6px',
-                            right: '-6px',
-                            width: '18px',
-                            height: '18px',
-                            borderRadius: '50%',
-                            backgroundColor: '#EF4444',
-                            color: '#FFFFFF',
-                            border: 'none',
-                            fontSize: '10px',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    ))}
+            <form onSubmit={handleCreateProduct} style={{ padding: '18px 22px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: '18px', alignItems: 'start' }}>
+                {/* LEFT COLUMN: Basic Information & Description */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 700, color: '#0F172A' }}>
+                    <Package size={14} color="#0B4EA2" />
+                    <span>Product details</span>
                   </div>
-                )}
-              </div>
 
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>Description</label>
-                <textarea
-                  rows={3}
-                  placeholder="Describe your product..."
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '13px', outline: 'none' }}
-                />
-              </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                      Product Title *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Organic Mustard Oil 1L"
+                      value={formData.title}
+                      onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                      style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '12.5px', outline: 'none', color: '#0F172A' }}
+                    />
+                  </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '6px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <input
-                    type="checkbox"
-                    id="authenticNepalCheck"
-                    checked={formData.isAuthenticNepal}
-                    onChange={(e) => setFormData({ ...formData, isAuthenticNepal: e.target.checked })}
-                    style={{ accentColor: '#DC143C', cursor: 'pointer' }}
-                  />
-                  <label htmlFor="authenticNepalCheck" style={{ fontSize: '13px', color: '#1E293B', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}>
-                    <svg width="12" height="14" viewBox="0 0 12 14" fill="none" aria-hidden="true">
-                      <path d="M1 1H11L6 6.5H10.5L1 13V1Z" fill="#DC143C" stroke="#003893" strokeWidth="1.2" strokeLinejoin="round" />
-                    </svg>
-                    Authentic Nepali Product (displays Nepal flag badge)
-                  </label>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                        SKU Code
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. EP-OIL-009"
+                        value={formData.sku}
+                        onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
+                        style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '12.5px', outline: 'none', color: '#0F172A' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                        Brand
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Himalayan Harvest"
+                        value={formData.brand}
+                        onChange={(e) => setFormData({ ...formData, brand: e.target.value })}
+                        style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '12.5px', outline: 'none', color: '#0F172A' }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                      Category
+                    </label>
+                    <select
+                      value={formData.category}
+                      onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                      style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '12.5px', backgroundColor: '#FFFFFF', outline: 'none', color: '#0F172A' }}
+                    >
+                      {categoriesList.map((cat) => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                      Description
+                    </label>
+                    <textarea
+                      rows={4}
+                      placeholder="Describe product features, materials, weight, or usage..."
+                      value={formData.description}
+                      onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                      style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '12.5px', outline: 'none', color: '#0F172A', resize: 'vertical' }}
+                    />
+                  </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <input
-                    type="checkbox"
-                    id="publishCheck"
-                    checked={formData.publish}
-                    onChange={(e) => setFormData({ ...formData, publish: e.target.checked })}
-                    style={{ accentColor: '#E11D48', cursor: 'pointer' }}
-                  />
-                  <label htmlFor="publishCheck" style={{ fontSize: '13px', color: '#1E293B', cursor: 'pointer' }}>
-                    Publish to storefront immediately
-                  </label>
+                {/* RIGHT COLUMN: Pricing, Inventory & Media */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 700, color: '#0F172A' }}>
+                    <Tag size={14} color="#0B4EA2" />
+                    <span>Pricing & inventory</span>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                        Price (NPR) *
+                      </label>
+                      <input
+                        type="number"
+                        required
+                        min="0"
+                        placeholder="500"
+                        value={formData.price}
+                        onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                        style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '12.5px', outline: 'none', color: '#0F172A' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                        Sale Price (NPR)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        placeholder="Optional"
+                        value={formData.salePrice}
+                        onChange={(e) => setFormData({ ...formData, salePrice: e.target.value })}
+                        style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '12.5px', outline: 'none', color: '#0F172A' }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                      Stock Quantity
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="100"
+                      value={formData.stock}
+                      onChange={(e) => setFormData({ ...formData, stock: e.target.value })}
+                      style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '12.5px', outline: 'none', color: '#0F172A' }}
+                    />
+                  </div>
+
+                  {/* Product Images */}
+                  <div>
+                    <input
+                      type="file"
+                      multiple
+                      ref={productFileInputRef}
+                      onChange={handleProductImageUpload}
+                      accept="image/png,image/jpeg,image/webp"
+                      style={{ display: 'none' }}
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                      <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#334155' }}>
+                        Product Images ({formData.images.length})
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => productFileInputRef.current?.click()}
+                        disabled={isUploadingImage}
+                        style={{
+                          backgroundColor: '#EFF6FF',
+                          color: '#0B4EA2',
+                          border: '1px solid #BFDBFE',
+                          borderRadius: '5px',
+                          padding: '4px 10px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                        }}
+                      >
+                        <ImagePlus size={12} /> {isUploadingImage ? 'Uploading...' : 'Upload Images'}
+                      </button>
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      <input
+                        type="url"
+                        placeholder="Paste image URL..."
+                        value={formData.imageUrl}
+                        onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
+                        style={{ flex: 1, minWidth: 0, boxSizing: 'border-box', padding: '7px 10px', borderRadius: '6px', border: '1px solid #E2E8F0', fontSize: '12px', outline: 'none' }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const url = formData.imageUrl.trim();
+                          if (!url) return;
+                          setFormData((prev) => ({
+                            ...prev,
+                            images: prev.images.includes(url) ? prev.images : [...prev.images, url],
+                            imageUrl: '',
+                          }));
+                        }}
+                        style={{
+                          backgroundColor: '#F8FAFC',
+                          color: '#0F172A',
+                          border: '1px solid #E2E8F0',
+                          borderRadius: '6px',
+                          padding: '0 12px',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                        }}
+                      >
+                        Add URL
+                      </button>
+                    </div>
+
+                    {formData.images.length > 0 && (
+                      <div style={{ marginTop: '8px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                        {formData.images.map((imgUrl, idx) => (
+                          <div key={`${imgUrl}-${idx}`} style={{ position: 'relative', width: '48px', height: '48px' }}>
+                            <img
+                              src={imgUrl}
+                              alt={`Product preview ${idx + 1}`}
+                              style={{ width: '48px', height: '48px', objectFit: 'cover', borderRadius: '5px', border: idx === 0 ? '2px solid #EF4444' : '1px solid #E2E8F0' }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFormData((prev) => ({
+                                  ...prev,
+                                  images: prev.images.filter((_, i) => i !== idx),
+                                }))
+                              }
+                              title="Remove image"
+                              style={{
+                                position: 'absolute',
+                                top: '-5px',
+                                right: '-5px',
+                                width: '16px',
+                                height: '16px',
+                                borderRadius: '50%',
+                                backgroundColor: '#EF4444',
+                                color: '#FFFFFF',
+                                border: 'none',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                padding: 0,
+                              }}
+                            >
+                              <X size={10} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Listing Options */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '4px' }}>
+                    <label htmlFor="authenticNepalCheck" style={{ fontSize: '12px', color: '#1E293B', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 500 }}>
+                      <input
+                        type="checkbox"
+                        id="authenticNepalCheck"
+                        checked={formData.isAuthenticNepal}
+                        onChange={(e) => setFormData({ ...formData, isAuthenticNepal: e.target.checked })}
+                        style={{ accentColor: '#DC143C', cursor: 'pointer' }}
+                      />
+                      <svg width="11" height="13" viewBox="0 0 12 14" fill="none" aria-hidden="true">
+                        <path d="M1 1H11L6 6.5H10.5L1 13V1Z" fill="#DC143C" stroke="#003893" strokeWidth="1.2" strokeLinejoin="round" />
+                      </svg>
+                      <span>Authentic Nepali Product badge</span>
+                    </label>
+
+                    <label htmlFor="publishCheck" style={{ fontSize: '12px', color: '#1E293B', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 500 }}>
+                      <input
+                        type="checkbox"
+                        id="publishCheck"
+                        checked={formData.publish}
+                        onChange={(e) => setFormData({ ...formData, publish: e.target.checked })}
+                        style={{ accentColor: '#EF4444', cursor: 'pointer' }}
+                      />
+                      <span>Publish to storefront immediately</span>
+                    </label>
+                  </div>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '12px' }}>
-                <button
-                  type="button"
-                  onClick={() => { setIsAddModalOpen(false); setEditingProduct(null); }}
-                  style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', padding: '7px 14px', borderRadius: '5px', fontSize: '12.5px', fontWeight: 500, cursor: 'pointer', color: '#334155' }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  style={{ backgroundColor: '#0B4EA2', color: '#FFFFFF', border: 'none', padding: '7px 16px', borderRadius: '5px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
-                >
-                  {isSubmitting ? 'Saving...' : 'Save Product'}
-                </button>
+              {/* Listing Summary Strip */}
+              <div
+                style={{
+                  backgroundColor: '#F8FAFC',
+                  border: '1px solid #E2E8F0',
+                  borderRadius: '8px',
+                  padding: '10px 14px',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
+                  gap: '10px',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '10.5px', color: '#64748B', textTransform: 'uppercase', fontWeight: 600 }}>Category</div>
+                  <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#0F172A', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {formData.category || 'General'}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '10.5px', color: '#64748B', textTransform: 'uppercase', fontWeight: 600 }}>Listing Price</div>
+                  <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#0F172A', marginTop: '2px' }}>
+                    {formData.price ? `NPR ${Number(formData.price).toLocaleString()}` : '—'}
+                    {formData.salePrice ? ` (Sale: NPR ${Number(formData.salePrice).toLocaleString()})` : ''}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '10.5px', color: '#64748B', textTransform: 'uppercase', fontWeight: 600 }}>Inventory</div>
+                  <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#0F172A', marginTop: '2px' }}>
+                    {formData.stock !== '' ? `${formData.stock} units` : '10 units'}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '10.5px', color: '#64748B', textTransform: 'uppercase', fontWeight: 600 }}>Visibility</div>
+                  <div style={{ fontSize: '12.5px', fontWeight: 600, color: formData.publish ? '#059669' : '#64748B', marginTop: '2px' }}>
+                    {formData.publish ? 'Published' : 'Draft'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Modal Footer */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '12px', borderTop: '1px solid #E2E8F0', gap: '10px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '11.5px', color: '#64748B' }}>
+                  {formData.publish ? 'Product will be live on the storefront after saving.' : 'Product will be saved as a draft.'}
+                </span>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => { setIsAddModalOpen(false); setEditingProduct(null); }}
+                    style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', padding: '8px 16px', borderRadius: '6px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer', color: '#334155' }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    style={{ backgroundColor: '#EF4444', color: '#FFFFFF', border: 'none', padding: '8px 18px', borderRadius: '6px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    {isSubmitting ? 'Saving...' : editingProduct ? 'Save product' : 'Add product'}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
